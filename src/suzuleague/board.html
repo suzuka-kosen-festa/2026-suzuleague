@@ -197,7 +197,8 @@
   }
   .head { display: flex; align-items: center; gap: .6vw; }
   .name {
-    /* 横幅の狭い画面（4:3 など）でも最長の「ステージイベント」が1行に入るよう、幅でも上限を決める */
+    /* 横幅の狭い画面（4:3 など）でも8文字の「ステージイベント」が1行に入るよう、幅でも上限を決める。
+       それより長い名前は card() が文字数に合わせて縮める */
     flex: 1; min-width: 0; font-size: min(calc(2.8 * var(--h)), 1.75vw); font-weight: 900; line-height: 1.25; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis;
   }
@@ -578,8 +579,10 @@
     var ranked = isRanked(s);
     if (ranked && t.rank === 1) cls.push("top1");
     var start = displayedBalloons(s, t);
+    // 9文字以上の部門名（委員長＆執行部＆協賛）は、8文字のときの幅（14vw）に収まるまで縮める
+    var nameSize = t.name.length > 8 ? ' style="font-size:min(calc(2.8 * var(--h)),' + (14 / t.name.length).toFixed(2) + 'vw)"' : "";
     return '<div class="' + cls.join(" ") + '" data-team="' + t.number + '">' +
-      '<div class="head"><div class="name">' + esc(t.name) + "</div></div>" +
+      '<div class="head"><div class="name"' + nameSize + ">" + esc(t.name) + "</div></div>" +
       // 脱落の札と順位は数字の右に出す（部門名の横に置くと「ステージイベント」が切れる。
       // 下の欄に重ねると文字が隠れる。正解発表では数え下げが0に届いてから灰色にする）
       '<div class="count-row"><div class="count"><span class="n">' + start + "</span><small>個</small></div>" +

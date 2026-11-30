@@ -122,13 +122,13 @@
   td.num:first-child { text-align: left; font-family: var(--font-body); font-size: 15px; font-weight: 900; }
   tr.me td { background: var(--yellow); font-weight: 900; }
   /* 2列に固定し、最長の「ステージイベント」（8文字）が 320幅でも1行に入るよう文字を画面幅に合わせて縮める。
-     縮めても入らない書体のときは、はみ出さずに折り返す */
+     それより長い名前（委員長＆執行部＆協賛）は「＆」の後ろで折り返す */
   .teams-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
   .teams-pick button {
     min-width: 0; min-height: 58px; border: 2px solid var(--ink); border-left: 8px solid var(--c, var(--red)); border-radius: 0;
     background: #fff; color: var(--ink); font-family: var(--font-body); font-size: clamp(12px, 3.8vw, 16px); font-weight: 900;
     line-height: 1.25; padding: 4px; box-shadow: 3px 3px 0 var(--ink); touch-action: manipulation;
-    overflow-wrap: anywhere; -webkit-tap-highlight-color: transparent;
+    word-break: keep-all; overflow-wrap: anywhere; -webkit-tap-highlight-color: transparent;
   }
   .teams-pick button:nth-child(4n+2) { --c: var(--blue); }
   .teams-pick button:nth-child(4n+3) { --c: var(--yellow); }
@@ -271,7 +271,7 @@
       ? "自分の部門のボタンを押してください。押し間違えたら、あとで選び直せます。"
       : "準備中です。進行のPCがつながると部門のボタンが出ます。";
     var html = teams.map(function (t) {
-      return '<button type="button" data-team="' + t.number + '">' + esc(t.name) + "</button>";
+      return '<button type="button" data-team="' + t.number + '">' + esc(t.name).replace(/＆/g, "＆<wbr>") + "</button>";
     }).join("");
     if (el("pick-buttons").dataset.html !== html) { el("pick-buttons").innerHTML = html; el("pick-buttons").dataset.html = html; }
   }

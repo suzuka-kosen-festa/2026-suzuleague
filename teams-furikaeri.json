@@ -1,52 +1,52 @@
 [
   {
     "number": 1,
-    "name": "委員長＆執行部",
+    "name": "委員長＆執行部＆協賛",
     "members": []
   },
   {
     "number": 2,
-    "name": "システム",
-    "members": []
-  },
-  {
-    "number": 3,
     "name": "ステージイベント",
     "members": []
   },
   {
-    "number": 4,
-    "name": "音響",
-    "members": []
-  },
-  {
-    "number": 5,
-    "name": "美術大工",
-    "members": []
-  },
-  {
-    "number": 6,
-    "name": "ライブ",
-    "members": []
-  },
-  {
-    "number": 7,
-    "name": "グッズ",
-    "members": []
-  },
-  {
-    "number": 8,
+    "number": 3,
     "name": "ゲームイベント",
     "members": []
   },
   {
+    "number": 4,
+    "name": "本部イベント",
+    "members": []
+  },
+  {
+    "number": 5,
+    "name": "グッズ＆SNS",
+    "members": []
+  },
+  {
+    "number": 6,
+    "name": "システム",
+    "members": []
+  },
+  {
+    "number": 7,
+    "name": "音響",
+    "members": []
+  },
+  {
+    "number": 8,
+    "name": "美術大工＆設営",
+    "members": []
+  },
+  {
     "number": 9,
-    "name": "物品バザー",
+    "name": "ライブ",
     "members": []
   },
   {
     "number": 10,
-    "name": "本部イベント",
+    "name": "物品バザー",
     "members": []
   }
 ]
