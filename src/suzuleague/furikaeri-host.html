@@ -198,11 +198,13 @@
   var POLL_MS = 1000;
   var STALE_SEC = 6;
   var PENDING_TIMEOUT_MS = 8000;
+  var FAIL_TOAST_MS = 5000;   // 司会の操作が失敗した知らせを、回答の知らせで消さない時間
   var TOKEN_KEY = "suzuleague-host-token";   // host.html と同じ
   var STATE = { IDLE: 0, QUESTION: 2, ANSWERING: 3, REVEAL: 4, ROUND_RESULT: 5, FINISHED: 8, OPEN: 9 };
 
   var el = function (id) { return document.getElementById(id); };
   var current = null, pending = null, stale = false, lastShownSeq = null, token = "";
+  var lastHostSeq, holdToastUntil = 0;
   try { token = localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { /* 保存できない環境 */ }
 
   function headers(json) {
@@ -213,6 +215,11 @@
   }
   function setConn(kind, text) { el("conn").setAttribute("data-kind", kind); el("conn-text").textContent = text; }
   function toast(kind, text) { var t = el("toast"); t.setAttribute("data-kind", kind || ""); t.textContent = text || ""; }
+  // 司会の操作の結果を出す。失敗は、あとから届く回答の知らせで消えないよう少しのあいだ出し続ける
+  function showOwn(result) {
+    holdToastUntil = result.ok ? 0 : Date.now() + FAIL_TOAST_MS;
+    toast(result.ok ? "ok" : "ng", result.message);
+  }
   function show(id, v) { el(id).classList.toggle("hidden", !v); }
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -264,10 +271,22 @@
 
     renderTeams(s);
     renderProxyOptions(s);
-    if (s.last_command && s.last_command.seq !== lastShownSeq) {
-      lastShownSeq = s.last_command.seq;
-      toast(s.last_command.ok ? "ok" : "ng", s.last_command.message);
+    // 司会の操作の結果を先に見る。同じときに部門の回答が届くと、last_command は回答の結果になっているため
+    var own = s.host_command, last = s.last_command;
+    // サーバを起動し直すと番号が1に戻る。前の番号と比べて結果を見落とさないよう、覚えた番号を忘れる
+    if ((own && own.seq < lastHostSeq) || (last && last.seq < lastShownSeq)) {
+      lastHostSeq = null; lastShownSeq = null; holdToastUntil = 0;
     }
+    if (own && own.seq !== lastHostSeq) {
+      // 画面を開いたときに残っていた古い失敗は、出し続けない
+      if (lastHostSeq === undefined) toast(own.ok ? "ok" : "ng", own.message);
+      else showOwn(own);
+      lastShownSeq = last ? last.seq : own.seq;  // 同時に届いた回答の知らせは出さない
+    } else if (last && last.seq !== lastShownSeq) {
+      lastShownSeq = last.seq;
+      if (Date.now() >= holdToastUntil) toast(last.ok ? "ok" : "ng", last.message);
+    }
+    lastHostSeq = own ? own.seq : null;
     if (pending && s.last_command && s.last_command.seq >= pending.seq) pending = null;
     updateButtons();
   }
@@ -295,7 +314,8 @@
       }
       var opened = s.state === STATE.OPEN || t.damage != null;
       var extra = t.answer != null ? t.answer + "%" : (opened ? "未回答→50%" : "");
-      if (t.damage != null) extra += "（−" + t.damage + "）";
+      if (t.damage > 0) extra += "（−" + t.damage + "）";
+      else if (t.error === 0) extra += "（ぴったり）";
       return '<tr class="' + cls + '"><td class="num">' + (t.rank || "") + '位</td><td class="name">' + esc(t.name) +
         (t.eliminated ? "（脱落）" : "") + '</td><td class="num muted">' + extra + '</td><td class="num">' + t.balloons + "</td></tr>";
     }).join("");
@@ -328,7 +348,7 @@
       .then(function (res) { if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
       .then(function (data) {
         pending = { seq: data.seq, at: Date.now() };
-        if (data.result) { lastShownSeq = data.seq; toast(data.result.ok ? "ok" : "ng", data.result.message); pending = null; poll(); }
+        if (data.result) { lastShownSeq = data.seq; showOwn(data.result); pending = null; poll(); }
       })
       .catch(function (err) { pending = null; toast("ng", err instanceof TypeError ? "送れませんでした。電波を確かめて、もう一度押してください" : "送れませんでした（" + err.message + "）"); updateButtons(); });
   }

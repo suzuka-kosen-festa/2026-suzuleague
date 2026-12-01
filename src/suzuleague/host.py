@@ -432,6 +432,7 @@ class HostRelay:
         self._clock = clock
         self._last_seq: int | None = None
         self._last_command: dict[str, Any] | None = None
+        self._host_command: dict[str, Any] | None = None
         self._last_posted: str | None = None
         self._last_posted_at = float("-inf")
         self._healthy: bool | None = None
@@ -451,11 +452,14 @@ class HostRelay:
             self._last_seq = seq
             result = self._execute(command)
             self._last_command = result
+            if command.get("source") != "player":
+                self._host_command = result  # 司会の操作の結果は、あとから届いた回答の結果で上書きしない
             if self._on_command:
                 self._on_command(command, result)
 
         with self.controller.lock:
             state = self._build_state(self._last_command, self.controller.hold_remaining())
+        state["host_command"] = self._host_command
         fingerprint = json.dumps(state, sort_keys=True, ensure_ascii=False)
         now = self._clock()
         if (

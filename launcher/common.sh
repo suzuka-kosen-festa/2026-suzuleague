@@ -33,7 +33,7 @@ select_teams() {
     # 振り返り会（2026-12-03）の部門対抗モード。全部門が同じ問題に同時に答える（docs/furikaeri/）
     furikaeri)
       TEAMS="teams-furikaeri.json"
-      LABEL="振り返り会（部門対抗・6問）"
+      LABEL="振り返り会（部門対抗）"
       BATTLE="--battle"
       ;;
     furikaeri-rehearsal)

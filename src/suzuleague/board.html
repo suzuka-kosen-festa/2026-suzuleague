@@ -123,6 +123,7 @@
     content: ""; position: absolute; top: calc(-1.6 * var(--h)); left: 3vw; width: calc(14 * var(--h)); height: calc(3.2 * var(--h));
     background: var(--yellow); transform: rotate(-4deg); filter: url(#tape-edge);
   }
+  .question.phrased span { white-space: nowrap; }  /* auto-phrase が使えないブラウザ（Safari・iPad）。改行する位置は phrases で入れる */
   .question.small { font-size: calc(3.4 * var(--h)); max-width: 52vw; text-align: left; }
   .correct {
     display: flex; align-items: center; gap: 1.6vw; white-space: nowrap;
@@ -397,6 +398,22 @@
       .then(function () { if (id === pollSeq) polling = 0; });
   }
 
+  // 問題文を言葉の切れ目で区切る。助詞・句読点・閉じ括弧で始まる区切りや、開き括弧・数字の直後の区切りは作らない
+  var CAN_SEGMENT = !!(window.Intl && Intl.Segmenter);
+  var AUTO_PHRASE = !!(window.CSS && CSS.supports && CSS.supports("word-break", "auto-phrase"));
+  function phrases(str) {
+    var out = [];
+    Array.from(new Intl.Segmenter("ja", { granularity: "word" }).segment(str)).forEach(function (x) {
+      var w = x.segment, before = out.length ? out[out.length - 1] : "";
+      var joined = /^[ぁ-ん]{1,3}$/.test(w) || /^[、。，．・！？!?」』）)%％ー\s]/.test(w) || /[「『（(0-9０-９何]$/.test(before) ||
+        // Safari は「サブスクリプション」を細かく割る。カタカナの続きと、漢字のあとの1字の漢字（卒業後の「後」など）は離さない
+        (/^[ァ-ヶー]/.test(w) && /[ァ-ヶー]$/.test(before)) || (/^[一-龠]$/.test(w) && w !== "何" && /[一-龠]$/.test(before));
+      if (before && joined) out[out.length - 1] += w;
+      else out.push(w);
+    });
+    return out;
+  }
+
   // ---- 上部 ------------------------------------------------------------
 
   function renderTop(s) {
@@ -404,7 +421,12 @@
     var round = el("round");
     round.hidden = !s.round;
     round.textContent = "第" + s.round + "問 / " + s.rounds;
-    var q = s.question ? esc(s.question.text) : "";
+    var q = "", qClass = "question";
+    if (s.question) {
+      var split = !AUTO_PHRASE && CAN_SEGMENT;
+      q = !split ? esc(s.question.text) : phrases(s.question.text).map(function (w) { return "<span>" + esc(w) + "</span>"; }).join("<wbr>");
+      if (split) qClass += " phrased";
+    }
     var main = "", status = "";
 
     if (s.state === STATE.IDLE) {
@@ -417,19 +439,19 @@
         // 参加数は下の欄でなく QR の横に出す（10部門を2段に並べると、下の欄がカードの裏に隠れる）
         '<span class="teams">参加 <em>' + s.teams.length + "</em> 部門</span></div></div>";
     } else if (s.state === STATE.QUESTION) {
-      main = '<div class="question">' + q + "</div>";
+      main = '<div class="' + qClass + '">' + q + "</div>";
       status = "問題をよく聞いてください";
     } else if (s.state === STATE.ANSWERING) {
-      main = '<div class="question">' + q + "</div>";
+      main = '<div class="' + qClass + '">' + q + "</div>";
       var done = s.teams.filter(function (t) { return t.answered; }).length;
       status = "回答受付中　<b>" + done + " / " + s.teams.length + "</b> 部門が回答済み";
     } else if (s.state === STATE.OPEN || (s.state === STATE.REVEAL && revealPhase)) {
       // 正解発表の前半（Scratch の画面を重ねているあいだ）は、下の画面に正解をまだ出さない
-      main = '<div class="question">' + q + "</div>";
+      main = '<div class="' + qClass + '">' + q + "</div>";
       status = "予想オープン";
     } else if (s.state === STATE.REVEAL) {
       // 正解は黄色の札にして、問題文の横に残す（「正解」の札は付けない）
-      main = '<div class="question small">' + q + '</div><div class="correct"><b class="tape">' +
+      main = '<div class="' + qClass + ' small">' + q + '</div><div class="correct"><b class="tape">' +
         s.correct + "<small>%</small></b></div>";
     } else if (s.state === STATE.ROUND_RESULT) {
       main = '<div class="headline tape">第' + s.round + "問 終了　途中順位</div>";
@@ -473,7 +495,7 @@
     var opened = s.state === STATE.OPEN || s.state === STATE.REVEAL;
     if (isRanked(s) && t.damage != null) {
       return '<div class="slot"><span class="note">第' + s.round + "問 " +
-        (t.damage > 0 ? "<b>−" + t.damage + "</b>" : (t.error === 0 ? "ぴったり" : "±0")) + "</span></div>";
+        (t.damage > 0 ? "<b>−" + t.damage + "</b>" : (t.error === 0 ? "ぴったり" : "脱落済み")) + "</span></div>";
     }
     if (!opened) return '<div class="slot"></div>';
     var guess = t.answer == null
@@ -487,7 +509,8 @@
   function chip(s, t) {
     if (s.state !== STATE.REVEAL || !chipsShown || t.damage == null) return "";
     if (t.damage > 0) return '<div class="dmg tape">−' + t.damage + "</div>";
-    return '<div class="dmg tape zero">' + (t.error === 0 ? "ぴったり" : "±0") + "</div>";  // ±0 は脱落済みで減らない
+    // 脱落済みの部門は外しても減らないので、「ぴったり」のときだけ札を貼る
+    return t.error === 0 ? '<div class="dmg tape zero">ぴったり</div>' : "";
   }
 
   function card(s, t) {
@@ -685,9 +708,7 @@
     // 問題文を2行に分ける。単語の切れ目のうち、助詞や句読点が行の頭に来ないもので、真ん中に近いところ
     function lines(str) {
       if (str.length <= 18) return [str];
-      var words = window.Intl && Intl.Segmenter
-        ? Array.from(new Intl.Segmenter("ja", { granularity: "word" }).segment(str), function (x) { return x.segment; })
-        : str.split("");
+      var words = CAN_SEGMENT ? phrases(str) : str.split("");
       var pos = 0, best = null;
       words.forEach(function (w) {
         if (pos && !/^[ぁ-ん]{1,3}$/.test(w) && !/^[、。」』）？ー]/.test(w)) {
@@ -699,8 +720,8 @@
       return best ? [str.slice(0, best.at), str.slice(best.at)] : [str];
     }
     function paint(s, team, round) {
-      // 幅は184まで（これより広いと、右の「エキシビションモード」に重なる）
-      var width = Math.min(184, Math.max(120, team.name.length * 18 + 24));
+      // 幅は176まで（これより広いと、右の「エキシビションモード」に重なる）
+      var width = Math.min(176, Math.max(120, team.name.length * 18 + 24));
       skin("UI", "チーム1", svgOf(width, 42,
         '<rect x="1.75" y="4.8" width="' + (width - 3.5) + '" height="35.37" fill="#ff7fcc" fill-opacity="0.75" stroke="#000" stroke-opacity="0.2" stroke-width="3.5"/>' +
         text(width / 2, 29, Math.min(18, (width - 16) / team.name.length), 'fill="#000"', team.name)), width / 2, 184.8);

@@ -360,6 +360,23 @@ class TestHostRelay:
         relay.step()  # 同じ操作を二度実行しない
         assert relay.controller.engine.state is State.TEAM_INTRO
 
+    def test_player_answer_does_not_hide_host_result(self):
+        """司会の操作の失敗が、同じときに届いた回答の結果で消えない。"""
+        transport = FakeTransport()
+        relay = HostRelay(
+            GameController(make_engine()),
+            transport,
+            execute=lambda c: {"seq": c["seq"], "ok": c.get("source") == "player", "message": ""},
+        )
+        relay.step()
+        assert transport.posted[-1]["host_command"] is None
+        transport.queue(type="next")
+        transport.queue(type="answer", source="player")
+        relay.step()
+        state = transport.posted[-1]
+        assert (state["host_command"]["seq"], state["host_command"]["ok"]) == (1, False)
+        assert (state["last_command"]["seq"], state["last_command"]["ok"]) == (2, True)
+
     def test_reposts_only_on_change_or_interval(self):
         transport = FakeTransport()
         now = [0.0]

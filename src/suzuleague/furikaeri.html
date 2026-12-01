@@ -351,7 +351,7 @@
     if (needTeam) { drawPick(s); return; }
     var mine = s && s.teams ? s.teams.filter(function (t) { return t.number === teamNo; })[0] : null;
     el("team-name").textContent = mine ? mine.name : "部門" + teamNo;
-    // 正解発表のあいだは、大画面の演出（Scratch のゲージ→バルーン数の数え下げ。約21秒）より先に答えが分からないよう、
+    // 正解発表のあいだは、大画面の演出（Scratch のゲージ→バルーン数の数え下げ。約20〜29秒）より先に答えが分からないよう、
     // 減る前の数のままにする（減った数と正解は途中順位で出す）
     var hiding = !!(s && mine && s.state === STATE.REVEAL);
     el("balloons").textContent = mine ? mine.balloons + (hiding && mine.damage ? mine.damage : 0) : "-";
