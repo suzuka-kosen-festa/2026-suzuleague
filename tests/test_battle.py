@@ -1,5 +1,7 @@
 """部門対抗モード（BattleEngine）の進行・採点・順位のテスト。"""
 
+import json
+
 import pytest
 
 from suzuleague.battle import BattleEngine
@@ -219,13 +221,67 @@ class TestStandings:
             (4, 4),
         ]
 
-    def test_eliminated_ranked_by_error_total(self):
+    @staticmethod
+    def ranks(engine: BattleEngine) -> list[tuple[int, int]]:
+        return [(s.rank, s.team.number) for s in engine.standings()]
+
+    @staticmethod
+    def play_all(engine: BattleEngine, rounds: list[dict[int, int]]) -> None:
+        for i, answers in enumerate(rounds):
+            if i > 0:
+                engine.advance()
+            play(engine, answers)
+
+    def test_later_elimination_ranks_higher_than_smaller_error(self):
+        """12/1 の通しと同じ形。最後の問題で脱落した部門は、誤差の合計が大きくても上。"""
+        engine = make_engine(corrects=(0, 0), n_teams=3)
+        self.play_all(engine, [{1: 98, 2: 100, 3: 10}, {1: 40, 2: 24, 3: 0}])
+        assert engine.team(1).error_total == 138
+        assert engine.team(2).error_total == 124
+        assert self.ranks(engine) == [(1, 3), (2, 1), (3, 2)]
+        engine.advance()
+        assert engine.state is State.FINISHED
+        assert self.ranks(engine) == [(1, 3), (2, 1), (3, 2)]
+
+    def test_same_round_elimination_is_tied(self):
+        engine = make_engine(corrects=(0, 0), n_teams=3)
+        self.play_all(engine, [{1: 60, 2: 90, 3: 0}, {1: 50, 2: 100, 3: 0}])
+        assert engine.team(1).error_total != engine.team(2).error_total
+        assert self.ranks(engine) == [(1, 3), (2, 1), (2, 2)]
+
+    def test_answers_after_elimination_do_not_change_ranks(self):
         engine = make_engine(corrects=(0, 0), n_teams=3)
         play(engine, {1: 100, 2: 100, 3: 10})
+        before = self.ranks(engine)
         engine.advance()
         play(engine, {1: 50, 2: 0, 3: 0})
-        # 部門1・2は0で脱落。誤差合計は 150 と 100
-        assert [(s.rank, s.team.number) for s in engine.standings()] == [(1, 3), (2, 2), (3, 1)]
+        assert before == self.ranks(engine) == [(1, 3), (2, 1), (2, 2)]
+
+    def test_elimination_rounds_in_order_with_ties(self):
+        """第1〜3問で脱落が分かれる。番号の順とは逆に並び、同率の次の順位は飛ぶ。"""
+        engine = make_engine(corrects=(0, 0, 0), n_teams=6)
+        self.play_all(
+            engine,
+            [
+                {1: 100, 2: 100, 3: 0, 4: 0, 5: 0, 6: 0},
+                {1: 0, 2: 0, 3: 100, 4: 100, 5: 0, 6: 0},
+                {1: 0, 2: 0, 3: 0, 4: 0, 5: 100, 6: 0},
+            ],
+        )
+        assert self.ranks(engine) == [(1, 6), (2, 5), (3, 3), (3, 4), (5, 1), (5, 2)]
+
+    def test_one_balloon_left_ranks_above_eliminated(self):
+        engine = make_engine(corrects=(0,), n_teams=2)
+        play(engine, {1: 100, 2: 99})
+        assert engine.team(2).balloons == 1
+        assert self.ranks(engine) == [(1, 2), (2, 1)]
+
+    def test_ranks_survive_save_and_restore(self):
+        engine = make_engine(corrects=(0, 0), n_teams=4)
+        self.play_all(engine, [{1: 98, 2: 100, 3: 10, 4: 100}, {1: 40, 2: 24, 3: 0}])
+        other = make_engine(corrects=(0, 0), n_teams=4)
+        other.restore_state(json.loads(json.dumps(engine.export_state())))
+        assert self.ranks(other) == self.ranks(engine) == [(1, 3), (2, 1), (3, 2), (3, 4)]
 
     def test_winners_only_when_finished(self):
         engine = make_engine(corrects=(50,))
@@ -234,11 +290,18 @@ class TestStandings:
         engine.advance()
         assert [t.number for t in engine.winners()] == [1, 2]
 
-    def test_all_eliminated_lowest_error_wins(self):
-        engine = make_engine(corrects=(0,))
-        play(engine, {1: 100, 2: 100, 3: 100})
+    def test_all_eliminated_last_survivor_wins(self):
+        engine = make_engine(corrects=(0, 0))
+        self.play_all(engine, [{1: 100, 2: 98, 3: 100}, {1: 0, 2: 100, 3: 0}])
         engine.advance()
-        assert [t.number for t in engine.winners()] == [1, 2, 3]  # 誤差も同じなら同率
+        assert self.ranks(engine) == [(1, 2), (2, 1), (2, 3)]
+        assert [t.number for t in engine.winners()] == [2]
+
+    def test_all_eliminated_in_same_round_share_win(self):
+        engine = make_engine(corrects=(0, 0))
+        self.play_all(engine, [{1: 60, 2: 90, 3: 10}, {1: 100, 2: 100, 3: 100}])
+        engine.advance()
+        assert [t.number for t in engine.winners()] == [1, 2, 3]
 
 
 class TestSaveRestore:

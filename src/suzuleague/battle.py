@@ -10,9 +10,11 @@ GameEngine と同じく、通信や画面を知らない純粋なロジック。
 
 ルール:
 - 各部門バルーン100から。正解発表のたびに |正解 − 予想| だけ減る（0 より下にはしない）
-- 0 になった部門は脱落。そのあとも答えられるが減らない。誤差の合計だけ足し続ける
+- 0 になった部門は脱落。そのあとも答えられるが減らず、順位も変わらない
+  （誤差の合計 error_total は足し続けるが、保存と公開状態の互換のために残してあるだけ）
 - 未回答は予想 50 とみなす（司会が「未回答のまま締め切る」で進めたとき、脱落した部門が答えなかったとき）
-- 順位は残りバルーンの多い順。同じなら同率。0 の部門どうしは誤差の合計が小さい順
+- 順位は残りバルーンの多い順。同じなら同率。0 の部門どうしは遅い問題で
+  脱落した部門ほど上で、同じ問題で脱落したら同率
 """
 
 from __future__ import annotations
@@ -57,6 +59,11 @@ class BattleTeam:
     @property
     def eliminated(self) -> bool:
         return self.balloons <= 0
+
+    @property
+    def eliminated_round(self) -> int:
+        """脱落した問題の番号（1始まり）。脱落していなければ0。"""
+        return next((r.round_no for r in self.results if r.balloons_after <= 0), 0)
 
 
 @dataclass(frozen=True)
@@ -140,10 +147,10 @@ class BattleEngine:
         return None
 
     def standings(self) -> list[Standing]:
-        """参加中の部門の順位。残りバルーンの多い順、0 の部門どうしは誤差の合計が小さい順。"""
+        """参加中の部門の順位。残りバルーンの多い順、0 の部門どうしは脱落が遅い順。"""
 
         def key(t: BattleTeam) -> tuple[int, int]:
-            return (-t.balloons, t.error_total if t.eliminated else 0)
+            return (-t.balloons, -t.eliminated_round)
 
         ordered = sorted(self.active_teams, key=lambda t: (key(t), t.number))
         standings: list[Standing] = []
