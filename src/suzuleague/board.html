@@ -595,6 +595,13 @@
 
   // ---- 音（Scratch の効果音。ブラウザの決まりで、画面を1回クリックするまで鳴らせない） ------------
 
+  // 止まっている音を動かす。Safari は suspended のほかに interrupted（中断）でも止まる（12/1 の試験で、クリックしても戻らなかった）
+  function wake(audio) {
+    if (!audio || audio.state === "running" || audio.state === "closed") return;
+    var p = audio.resume();
+    if (p && p.catch) p.catch(function () { /* 次にクリックしたときにまた試す */ });
+  }
+
   var sound = (function () {
     var ctx = null, buffers = {}, lastCount = 0;
     function load(url) {
@@ -614,13 +621,17 @@
     function unlock() {
       var Ctx = window.AudioContext || window.webkitAudioContext;
       if (!ctx && Ctx) { ctx = new Ctx(); load(COUNT_SOUND); }
-      if (ctx && ctx.state === "suspended") ctx.resume();
+      wake(ctx);
       stage.unlock();
       el("sound").hidden = true;
+      setTimeout(hint, 1500);
     }
+    // クリックしても音が動いていなければ、案内を出し直す（Safari は読み込み中のクリックでは動かないことがある）
+    function hint() { if (stage.silent()) el("sound").hidden = false; }
     el("sound").addEventListener("click", unlock);
     document.addEventListener("pointerdown", unlock);
     return {
+      hint: hint,
       // 進み具合（0〜1）に合わせて音程を上げる（元の Scratch と同じ鳴らし方）
       count: function (progress) {
         var now = performance.now();
@@ -670,7 +681,7 @@
     }
     function resume() {
       var engine = vm && vm.runtime.audioEngine;
-      if (engine && engine.audioContext && engine.audioContext.state === "suspended") engine.audioContext.resume();
+      if (unlocked && engine) wake(engine.audioContext);
     }
     function attach() {
       var win = frame.contentWindow, doc = frame.contentDocument;
@@ -685,7 +696,8 @@
       for (var id in vs) if (vs[id].name.indexOf("☁ ") === 0) vs[id].isCloud = false;
       volume(false);
       launch.click();  // 緑の旗
-      if (unlocked) resume();
+      resume();
+      if (unlocked) setTimeout(sound.hint, 1500);
       return true;
     }
 
@@ -762,6 +774,7 @@
       });
       prepared = null;  // 1回流したら使い切り（同じ問題の正解発表に入り直しても、Scratch を待ち直さない）
       clearTimeout(muteTimer);
+      resume();  // 画面を開いたあとで音が中断されていても、ここでもう一度動かす
       volume(true);
       wrap.classList.add("on");
       playing.start = performance.now();
@@ -790,6 +803,11 @@
 
     return {
       unlock: function () { unlocked = true; resume(); },
+      // 読み込みは済んだのに、音が動いていないか
+      silent: function () {
+        var engine = vm && vm.runtime.audioEngine;
+        return !!(engine && engine.audioContext && engine.audioContext.state !== "running");
+      },
       // 回答受付・予想オープンのあいだに、その問題の「回答受付」を組み立てておく（2〜3秒かかる）
       prepare: function (s) {
         var t = teamOf(s);
