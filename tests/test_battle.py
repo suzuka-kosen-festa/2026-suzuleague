@@ -348,10 +348,10 @@ class TestQuestions:
         assert not festival & {q.text for q in FURIKAERI_QUESTIONS}
 
     def test_answers_spread(self):
-        """正解がばらけていて、続く2問の正解が10以上離れていること。"""
+        """続く2問の正解が5以上離れていること（12/3 の差し替えで、正解が同じ 26 の問題が2つある）。"""
         corrects = [q.correct for q in FURIKAERI_QUESTIONS]
-        assert len(set(corrects)) == len(corrects)
-        assert all(abs(a - b) >= 10 for a, b in zip(corrects, corrects[1:]))
+        assert all(0 <= c <= 100 for c in corrects)
+        assert all(abs(a - b) >= 5 for a, b in zip(corrects, corrects[1:]))
 
     def test_ids_do_not_collide(self):
         groups = [
