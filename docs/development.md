@@ -80,7 +80,7 @@ uv run python -m suzuleague.sim_scratch --auto --fixed 40  # 自動回答（固�
 ### 4. 全部の画面をブラウザで開いて通す
 
 `tools/system_check.py` は、本番と同じ構成で全部の画面を開き、4チーム20問を司会者画面の「次へ」だけで最後まで進める（2026-10-21〜）。
-隣の cloud-server を手元で起動し（合言葉つき）、裏方PCのダッシュボードもそこにつなぐので、本番のサーバとランキングには触れない。
+cloud-server（`server/`）を手元で起動し（合言葉つき）、裏方PCのダッシュボードもそこにつなぐので、本番のサーバとランキングには触れない。
 
 ```bash
 uv run --with playwright python -m playwright install webkit   # 初回だけ
@@ -296,8 +296,8 @@ for n, u in {'audience': 'https://suzuleague-cloud.onrender.com/suzuleague.html'
 
 ### 画面を更新する
 
-画面の元ファイルは `src/suzuleague/host.html`。Render へは cloud-server の `public/host.html` として
-配信している。書き出しは観客ページと一緒に `publish` コマンドで行う（[観客用ページを更新する](#観客用ページを更新する)）。
+画面の元ファイルは `src/suzuleague/host.html`。`server/public/host.html` に書き出したものを
+Render が配信している。書き出しは観客ページと一緒に `publish` コマンドで行う（[観客用ページを更新する](#観客用ページを更新する)）。
 
 ## 設定
 
@@ -388,16 +388,15 @@ Render から配る画面（観客ページ・ステージ画面）は、配っ�
 
 セルフホスト先と同じサーバをローカルに立てられる。接続数の検証もこれで行う。
 
-本番で使うのは本家ではなく
-[inouekoshi/cloud-server](https://github.com/inouekoshi/cloud-server)（fork）。
-人数上限を環境変数で変えられるようにしてある。
+本番で使うサーバは [`server/`](../server/README.md) にある。
+本家の cloud-server に、人数上限を環境変数で変える機能と、司会者画面・回答のAPIを足したもの。
 
 ```bash
-git clone https://github.com/inouekoshi/cloud-server && cd cloud-server
-npm install
+cd server
+npm ci
 MAX_CLIENTS=300 npm start       # ws://localhost:9080 で起動
 
-# 別ターミナルから
+# 別ターミナルから（リポジトリ直下で）
 uv run python -m suzuleague.cloud --cloud-host ws://localhost:9080   # 疎通確認
 uv run python -m suzuleague.loadtest --cloud-host ws://localhost:9080 --ramp 10,50,128,140
 ```
@@ -407,52 +406,48 @@ uv run python -m suzuleague.loadtest --cloud-host ws://localhost:9080 --ramp 10,
 
 ### 観客用ページを更新する
 
-観客ページと司会者画面は cloud サーバ（[inouekoshi/cloud-server](https://github.com/inouekoshi/cloud-server)）の
-`public/` から配信している。**観客ページには問題文が埋め込まれているので、問題を差し替えたら必ず書き出し直す。**
-
+観客ページと司会者画面は、cloud サーバの `server/public/` から配信している。元ファイルは `src/suzuleague/` にある。
+**観客ページには問題文が埋め込まれているので、問題を差し替えたら必ず書き出し直す。**
 書き出しと本番との照合は `publish` コマンドにまとめてある。手でコピーしない。
 
-**2026-11-15 からは自動で反映される。** main に push すれば、手元で `publish` を実行しなくてよい。
-取り込みは cloud-server の GitHub Actions（[`sync-suzuleague-pages.yml`](https://github.com/inouekoshi/cloud-server/blob/master/.github/workflows/sync-suzuleague-pages.yml)）が行う。
-このリポジトリの main を取ってきて `publish` で書き出し、変わったファイルがあればコミットして master に push する。
-そのあと Render のデプロイを待ち、`publish --check` で本番と照合する（最大8分ほど試し直す）。
+**main に push すれば自動で反映される。** 手元で `publish` を実行しなくてよい。
+`src/suzuleague/`・`server/`・`pyproject.toml`・`uv.lock`・`render.yaml` のどれかが変わると、
+[`publish-pages.yml`](../.github/workflows/publish-pages.yml) が次の順に進める。
 
-取り込みを起こすのは、このリポジトリの [`publish-pages.yml`](../.github/workflows/publish-pages.yml) である（2026-11-18 から）。
-`src/suzuleague/`・`pyproject.toml`・`uv.lock` が変わる push が main に入ると、cloud-server の取り込みをすぐ起動する。
-cloud-server 側にも10分おきの定期実行を残してあるが、GitHub に間引かれて実際は数時間おきにしか動かないので、予備と考える。
+1. サーバの型チェックとテストを通す
+2. `publish` で `server/public/` に書き出し、変わったファイルがあればコミットして main に push する
+3. Render のデプロイフックを呼ぶ
+4. デプロイを待ち、`publish --check` で本番と照合する（最大10分ほど試し直す）
 
-- 反映まではおよそ3〜4分（取り込み約1分半、Render のデプロイ約90秒）。結果は cloud-server の Actions の画面で見る
-- 起動には Secrets の `CLOUD_SERVER_DISPATCH_TOKEN` を使う。cloud-server だけを対象に Actions の読み書きだけを許した fine-grained PAT で、**2026-12-18 に期限が切れる**。切れたら GitHub の設定画面で作り直し、`pbpaste | gh secret set CLOUD_SERVER_DISPATCH_TOKEN -R suzuka-kosen-festa/2026-suzuleague` で登録し直す
-- 起動が失敗したとき（トークン切れなど）は、cloud-server の Actions の画面で「Run workflow」を押すか、`gh workflow run sync-suzuleague-pages.yml -R inouekoshi/cloud-server --ref master` を実行する
-- 差分がなければコミットも push もしない。docs だけを変えた push では何も起きない
+- 結果はこのリポジトリの Actions の画面で見る。手動で動かすときは「Run workflow」を押すか、`gh workflow run publish-pages.yml` を実行する
 - 照合が合わないまま終わると、その実行が失敗になる（GitHub から通知が届く）。Render の管理画面から手動でデプロイする
-- 書き出しと push を cloud-server 側に置いたのは、cloud-server へ書き込む鍵をこのリポジトリに持たせないため。cloud-server のジョブなら、そのリポジトリの `GITHUB_TOKEN` で push できる。このリポジトリに置くトークンは起動しかできない
-- suzuleague のコードを動かすジョブには書き込み権限を渡さない。push するジョブは、書き出された6ファイルを受け取ってコミットするだけにしてある。`publish.py` で配る画面を増やしたら、ワークフローの `PAGES` にも足す（足し忘れると実行が失敗して知らせる）
-- cloud-server は TurboWarp/cloud-server のフォークなので、Actions は最初は止まっていた。2026-11-15 に Actions の画面で有効にした。Render の Auto-Deploy は「On Commit」で、bot の push でもデプロイされる
-- **サーバ側（`hostApi.js` など）の変更が要る画面は、順番に気をつける。** 先に cloud-server へサーバの変更を push してデプロイを確かめ、それから suzuleague の main に push する。逆にすると、自動の書き出しが先に画面を出してしまい、回答がすべて弾かれる
+- **Render は公開リポジトリのURLでつないである。** Org のオーナーの承認が要らない代わりに、push での自動デプロイは使えない。そのため Actions からデプロイフックを呼ぶ
+- デプロイフックのURLは Secrets の `RENDER_DEPLOY_HOOK_URL` に入れてある。知っている人はだれでもデプロイを起こせるので、公開しない。作り直すときは Render の Settings → Deploy Hook で再発行し、`pbpaste | gh secret set RENDER_DEPLOY_HOOK_URL -R suzuka-kosen-festa/2026-suzuleague` で登録し直す
+- 照合するのは画面だけなので、サーバ側（`server/src/`）だけを変えたときは、反映を Render の管理画面でも確かめる
+- Actions が書き出しをコミットすると手元の main が遅れるので、次の push の前に `git pull --rebase` する
+- サーバと画面の両方を変えるときは、1回の push にまとめる。同じデプロイで一緒に入れ替わる
 
-自動の反映が止まっているときや急ぐときは、従来どおり手元から反映する。
+Actions が止まっているときは、手元から反映する。
 
 ```bash
-# 1. 書き出す（隣に cloud-server がクローンしてある前提。場所が違えば --server-dir）
+# 1. 書き出す
 uv run python -m suzuleague.publish --room-id 1364239598
 
-# 2. cloud-server で差分を確認してコミットし、master に push する（Render が自動でデプロイする。約90秒）
-cd ../cloud-server && git add public && git commit -m "画面を更新" && git push
+# 2. 差分を確認してコミットし、main に push する
+git add server/public && git commit -m "画面を更新" && git push
 
-# 3. 本番の画面が手元から作ったものと一致するか確かめる
+# 3. Render の管理画面で「Manual Deploy」を押し、終わったら本番と照合する
 uv run python -m suzuleague.publish --room-id 1364239598 --check
 ```
 
 - 接続先が開発用ルーム（`suzuleague-dev`）のままだと書き出しを拒否する（観客のスマホに何も映らなくなるため）
 - 生成物には**正解値を含めない**（先に見えてしまうため）。`tests/test_audience.py` で自動確認している
-- 2つのリポジトリに分かれているのは経緯によるもので、デモ後に1つにまとめる（[#45](https://github.com/suzuka-kosen-festa/2026-suzuleague/issues/45)）
 
 接続先: <https://suzuleague-cloud.onrender.com/suzuleague.html>・<https://suzuleague-cloud.onrender.com/host.html>
 
 ### ステージ画面を作り直す
 
-大画面と出演者の端末に出す Scratch 画面も、cloud サーバの `public/stage/` から配信している。
+大画面と出演者の端末に出す Scratch 画面も、cloud サーバの `server/public/stage/` から配信している。
 Scratch担当のプロジェクトを取ってきて「通信」スプライトだけを入れ替え、TurboWarp Packager で HTML に書き出したもの
 （何を入れ替えているかは [protocol.md](./protocol.md#ステージ画面は元のプロジェクトから作り直して配る)）。
 **Scratch担当がプロジェクトを直したら、作り直すまで本番には出ない。**
@@ -462,8 +457,8 @@ Scratch担当のプロジェクトを取ってきて「通信」スプライト�
 #    リポジトリ直下に teams.json があれば、チーム名を札と全体結果のカードに入れる
 uv run python -m suzuleague.stage
 
-# 2. cloud-server で差分を確認してコミットし、master に push する（Render が自動でデプロイする）
-cd ../cloud-server && git add public/stage && git commit -m "ステージ画面を作り直す" && git push
+# 2. 差分を確認してコミットし、main に push する（Actions が本番にデプロイする）
+git add server/public/stage && git commit -m "ステージ画面を作り直す" && git push
 
 # 3. 本番で配っているものが、今の Scratch プロジェクトから作ったものと同じか確かめる
 uv run python -m suzuleague.stage --check
@@ -491,7 +486,7 @@ uv run python -m suzuleague.stage --check
 #### 作り直したあとに確かめること
 
 `tools/stage_check.py` で、書き出した画面を手元で通しに動かして確かめる（[#58](https://github.com/suzuka-kosen-festa/2026-suzuleague/issues/58)）。
-隣の cloud-server を手元で起動し、出演者用と大画面用を自動操作のブラウザで開いて、裏方PCと同じ進行で3チームぶん進める。
+cloud-server（`server/`）を手元で起動し、出演者用と大画面用を自動操作のブラウザで開いて、裏方PCと同じ進行で3チームぶん進める。
 Playwright はプロジェクトの依存に入れていないので、`--with` で足して動かす。
 
 ```bash
@@ -563,7 +558,8 @@ Render のサーバが当日不調だった場合、裏方PC上でサーバを�
 # 事前に入れておく（当日その場では入れられない）
 brew install cloudflared
 
-# 1. 裏方PCで cloud-server を起動（fork のディレクトリにて。合言葉も Render と同じものを入れる）
+# 1. 裏方PCで cloud-server を起動（合言葉も Render と同じものを入れる）
+cd server && npm ci
 MAX_CLIENTS=300 HOST_TOKEN='（合言葉）' npm start
 
 # 2. 別ターミナルでトンネルを張る

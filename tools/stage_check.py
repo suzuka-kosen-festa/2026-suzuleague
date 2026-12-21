@@ -3,7 +3,7 @@
 Scratch担当がプロジェクトを直すたびに、ステージ画面を作り直す（`uv run python -m suzuleague.stage`）。
 そのあとで、書き出した画面が本番の進行どおりに動くかをこれで確かめる。
 
-- 隣の cloud-server（`../cloud-server`）を手元で起動し、書き出した `public/stage/play/`（出演者用）と
+- cloud-server（`server/`）を手元で起動し、書き出した `public/stage/play/`（出演者用）と
   `public/stage/view/`（大画面用）を自動操作のブラウザで開く
 - 裏方PCと同じ進行（GameEngine）を同じサーバにつないで、3チームぶん進める
   - チーム1: 4問は1ずれ、最後はぴったり → クリア（ぴったり賞の演出のあとに CLEARED が出る）
@@ -548,7 +548,7 @@ def _num(value: Any) -> float | None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="作り直したステージ画面を、手元で通しに動かして確かめる")
-    parser.add_argument("--server-dir", type=Path, default=DEFAULT_SERVER_DIR, help="cloud-server のクローン先")
+    parser.add_argument("--server-dir", type=Path, default=DEFAULT_SERVER_DIR, help="サーバのフォルダ")
     parser.add_argument("--room-id", default=SCRATCH_PROJECT_ID, help="書き出したときのルームID")
     parser.add_argument("--quick", action="store_true", help="1チームだけ通す")
     parser.add_argument("--rehearsal", action="store_true", help="リハーサル（架空の問題・各チーム2問）で通す")

@@ -1,6 +1,6 @@
 """使い方マニュアル（docs/manual/）に載せる画面を、手元で4チーム20問を流しながら撮る。
 
-`tools/system_check.py` と同じく、隣の cloud-server を手元で起動して裏方PCのダッシュボードをつなぎ、
+`tools/system_check.py` と同じく、cloud-server（`server/`）を手元で起動して裏方PCのダッシュボードをつなぎ、
 司会者画面の「次へ」で本番どおりに進める。本番のサーバとランキングには触れない。
 撮った画像（PNG）と、画像の中の部品の位置（shots.json）を、指定したフォルダに書き出す。
 マニュアルの PDF は `tools/manual_pdf.py` がこのフォルダを読んで作る。
@@ -502,7 +502,7 @@ class Capture:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="使い方マニュアルに載せる画面を撮る")
     parser.add_argument("out", type=Path, help="画像の書き出し先（プロジェクトの外の一時フォルダにする）")
-    parser.add_argument("--server-dir", type=Path, default=DEFAULT_SERVER_DIR, help="cloud-server のクローン先")
+    parser.add_argument("--server-dir", type=Path, default=DEFAULT_SERVER_DIR, help="サーバのフォルダ")
     parser.add_argument("--teams", type=Path, default=REPO / "teams.json", help="チーム構成（本番と同じ teams.json）")
     parser.add_argument("--headed", action="store_true", help="ブラウザを見えるように開く")
     args = parser.parse_args(argv)

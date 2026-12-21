@@ -226,7 +226,7 @@ Scratch担当のプロジェクト（絵・音・演出）を元に、`uv run py
 
 クラウド変数は誰でも書き込めて、値が全員に流れる。そのため「特定の人だけが送るもの」は
 cloud サーバ（Render）の HTTPS API で受け付ける。実装は
-[inouekoshi/cloud-server](https://github.com/inouekoshi/cloud-server) の `src/hostApi.js`・`src/rankingApi.js`。
+[`server/src/hostApi.js`](../server/src/hostApi.js)・[`server/src/rankingApi.js`](../server/src/rankingApi.js)。
 
 | メソッド・パス | 誰が | 認証 | 内容 |
 |---|---|---|---|

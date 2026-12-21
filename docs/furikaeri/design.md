@@ -114,7 +114,7 @@ flowchart LR
 
 | 変更した場所 | 中身 |
 |---|---|
-| `cloud-server/src/hostApi.js` の `pushPlayerAnswer` | 預かった状態の `player.mode` が `battle` なら、合言葉の代わりに部門番号（`team`）を受け取り、参加している部門の番号かだけを確かめる。総当たり対策の失敗回数には数えない。高専祭本番の形（合言葉1つ）は元のまま |
+| `server/src/hostApi.js` の `pushPlayerAnswer` | 預かった状態の `player.mode` が `battle` なら、合言葉の代わりに部門番号（`team`）を受け取り、参加している部門の番号かだけを確かめる。総当たり対策の失敗回数には数えない。高専祭本番の形（合言葉1つ）は元のまま |
 | `battle_host.execute_command` | 部門番号でエンジンに渡す。いまの問題への回答かは高専祭本番と同じく確かめる |
 | `host.serve_local`（手元の予備サーバ） | cloud-server と同じ照合をまねる |
 
@@ -139,7 +139,7 @@ HP から持ってきたのは次のもの。どれも HTML 1枚に収まる CSS
 
 ### 大画面ページ（board.html・新規）
 
-プロジェクターに映す、入力のない画面。`src/suzuleague/board.html` に作り、`publish.py` で cloud-server の `public/` に書き出す。1秒ごとに `GET /api/player/state` を読み、状態の番号に合わせて表示を切り替える。
+プロジェクターに映す、入力のない画面。`src/suzuleague/board.html` に作り、`publish.py` で `server/public/` に書き出す。1秒ごとに `GET /api/player/state` を読み、状態の番号に合わせて表示を切り替える。
 
 部門のカードを5列×2段に並べる。16:9 の画面では、横に5枚並べたほうが3列×4段より1枚が大きく取れるため。どのカードにも部門名・残りバルーン（数字と横棒）・予想を出す。部門名は8文字の「ステージイベント」が1行に収まる大きさにし、それより長い「委員長＆執行部＆協賛」（10文字）は文字数に合わせて縮める（11/30）。部門が10に満たないときは空いた枠を出さず、2段に振り分けて中央に寄せる（9なら5と4、7なら4と3）。順位と「脱落」の札は、部門名の横でなく残りバルーンの数字の右に出す。部門名の横に置くと「ステージイベント」が「ステージイベ…」と切れたためだ（11/15 の通し試験で直した）。
 
@@ -334,7 +334,7 @@ uv run suzuleague --battle --rehearsal --offline --web --teams teams-furikaeri.j
 | `src/suzuleague/engine.py` | 追記 | `State.OPEN = 9`。`labels.py` にも表示名を足す |
 | `src/suzuleague/battle_app.py` | 新規 | `--battle` の起動と、ターミナルの最小限の表示 |
 | `src/suzuleague/controller.py` | 追記 | `apply()`（エンジンへの操作をロックの中で行い、保存する） |
-| `src/suzuleague/host.py` | 改修 | 中継と予備の画面が、状態づくりと操作の実行を差し替えられるようにする。予備の画面（`--web`）でも回答ページと大画面を開けるようにし、cloud-server の `/api/player/*` をまねる。隣の cloud-server に書き出した `/stage/` も配る（11/15） |
+| `src/suzuleague/host.py` | 改修 | 中継と予備の画面が、状態づくりと操作の実行を差し替えられるようにする。予備の画面（`--web`）でも回答ページと大画面を開けるようにし、cloud-server の `/api/player/*` をまねる。`server/public/` に書き出した `/stage/` も配る（11/15） |
 | `src/suzuleague/savefile.py` | 改修 | 部門対抗モードの保存と読み込み |
 | `src/suzuleague/dashboard.py` | 改修 | `--battle` の起動 |
 | `src/suzuleague/board.html` | 新規 | 大画面ページ。正解発表の前半に高専祭の Scratch の演出を重ね（11/30）、フェードでつないでバルーン数を数え下げる（11/18） |
@@ -344,8 +344,8 @@ uv run suzuleague --battle --rehearsal --offline --web --teams teams-furikaeri.j
 | `src/suzuleague/publish.py` | 改修 | 新しい3ページを書き出しの対象に入れる |
 | `launcher/app.sh` ほか | 改修 | モードの追加 |
 | `teams-furikaeri.json` | 作成済み | 10部門の名前（11/12。11/30 に変更） |
-| cloud-server `src/hostApi.js` | 改修 | 部門対抗モードでは部門番号で回答を受け付ける。`close`・`set_active` の操作を通す |
-| cloud-server `src/index.js` | 改修 | `/stage/` だけ同じサイトからの iframe を許す（11/15） |
+| `server/src/hostApi.js` | 改修 | 部門対抗モードでは部門番号で回答を受け付ける。`close`・`set_active` の操作を通す |
+| `server/src/index.js` | 改修 | `/stage/` だけ同じサイトからの iframe を許す（11/15） |
 
 司会者画面が送る操作の種類には `set_active`（部門の参加切り替え）と `close`（未回答のまま締め切る）を足す。cloud-server の `COMMAND_TYPES` にも同じものを足す。
 
@@ -356,7 +356,7 @@ uv run suzuleague --battle --rehearsal --offline --web --teams teams-furikaeri.j
 | `tests/test_battle.py` | 状態の進み方、全員が答えるまで `OPEN` に進めないこと、締め切り、採点（減る数の下限・脱落後の誤差の足し方・未回答を予想50とみなすこと）、順位（同率・脱落した部門の並び）、1問目以降は参加を変えられないこと |
 | `tests/test_battle_host.py` | 公開用の状態に、`OPEN` より前の予想と `REVEAL` より前の正解が入らないこと。`REVEAL` の待ちのあいだも正解が入っていること。参加していない部門の番号の回答を弾くこと。合言葉が状態に入らないこと |
 | `tests/test_savefile.py` | 部門対抗モードを保存して読み直すと、同じ状態に戻ること |
-| cloud-server `src/tests/hostApi.test.js` | 部門番号での受け付け、知らない部門の拒否（失敗回数に数えないこと）、締め切り後と古い問題の拒否 |
+| `server/src/tests/hostApi.test.js` | 部門番号での受け付け、知らない部門の拒否（失敗回数に数えないこと）、締め切り後と古い問題の拒否 |
 | 手での通し試験 | ブラウザのタブ10個で10部門を模擬し、本番の Render で7問を通す。大画面を横長のブラウザで見る |
 
 既存の試験（`GameEngine` まわり）も今のまま全部通すこと。部門対抗モードを足したことで、高専祭本番の動きが変わっていないかを見るため。

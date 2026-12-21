@@ -1,11 +1,14 @@
-# main に画面の変更が push されたら、cloud-server の「スズリーグの画面を取り込む」を起動する。
+# main に画面かサーバの変更が push されたら、本番の Render に反映する。
 #
-# 取り込み（publish・cloud-server への push・本番との照合）は cloud-server 側のワークフローが行う。
-# 向こうの10分おきの定期実行は GitHub に間引かれて数時間おきにしか動かないので、ここから直接起こす。
+# 1. check  : サーバ（server/）の型チェックとテスト
+# 2. build  : `publish` で server/public/ に書き出し、変わったファイルがあるか調べる
+# 3. deploy : 変わったファイルをコミットして push し、Render のデプロイフックを呼ぶ
+# 4. verify : デプロイを待って本番と照合する（`publish --check`）
 #
-# - Secrets の CLOUD_SERVER_DISPATCH_TOKEN が要る（inouekoshi/cloud-server だけに絞った
-#   fine-grained PAT。権限は Actions: Read and write だけ）
-# - このワークフローは suzuleague のコードを動かさない。起動の合図を送るだけ
+# - Secrets の RENDER_DEPLOY_HOOK_URL が要る（Render の Settings → Deploy Hook）
+# - Render は公開リポジトリのURLでつないであり、push では自動デプロイされない
+# - Actions の GITHUB_TOKEN での push は、このワークフローをもう一度起動しない
+# - このリポジトリの Python を動かすジョブには、書き込み権限もフックのURLも渡さない
 name: 本番の画面を更新する
 
 on:
@@ -13,24 +16,175 @@ on:
     branches: [main]
     paths:
       - "src/suzuleague/**"
+      - "server/**"
       - "pyproject.toml"
       - "uv.lock"
+      - "render.yaml"
+      - ".github/workflows/publish-pages.yml"
   workflow_dispatch:
 
 permissions: {}
 
+# 前の実行と重なると push がぶつかるので、1本ずつ動かす
+concurrency:
+  group: publish-pages
+  cancel-in-progress: false
+
+env:
+  ROOM_ID: "1364239598"
+  PRODUCTION_URL: https://suzuleague-cloud.onrender.com
+
 jobs:
-  dispatch:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: server
     steps:
-      - name: cloud-server の取り込みを起動する
-        env:
-          GH_TOKEN: ${{ secrets.CLOUD_SERVER_DISPATCH_TOKEN }}
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: uv を入れる
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: server/public/ に書き出す
+        run: uv run --frozen python -m suzuleague.publish --room-id "$ROOM_ID"
+
+      - name: 変わったファイルがあるか調べる
+        id: diff
         run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::error::Secrets に CLOUD_SERVER_DISPATCH_TOKEN がありません"
+          git diff --stat -- server/public
+          git diff --binary -- server/public > "$RUNNER_TEMP/pages.patch"
+          # 新しい画面は git diff に出ないので、手元で書き出してコミットしてもらう
+          untracked=$(git ls-files --others --exclude-standard -- server/public)
+          if [ -n "$untracked" ]; then
+            echo "::error::まだコミットされていない画面があります: $untracked（手元で publish を実行してコミットしてください）"
             exit 1
           fi
-          gh workflow run sync-suzuleague-pages.yml --repo inouekoshi/cloud-server --ref master
-          echo "起動しました。結果は https://github.com/inouekoshi/cloud-server/actions で見られます"
+          if [ -s "$RUNNER_TEMP/pages.patch" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 書き出した差分を次のジョブに渡す
+        if: steps.diff.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages
+          path: ${{ runner.temp }}/pages.patch
+          retention-days: 3
+
+  deploy:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: 書き出した差分を受け取る
+        if: needs.build.outputs.changed == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: pages
+          path: ${{ runner.temp }}/pages
+
+      - name: 変わった画面をコミットして push する
+        id: commit
+        env:
+          CHANGED: ${{ needs.build.outputs.changed }}
+        run: |
+          if [ "$CHANGED" = true ]; then
+            # server/public/ の外は書き換えない
+            git apply --index --include='server/public/*' "$RUNNER_TEMP/pages/pages.patch"
+            subject=$(git log -1 --format=%s)
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "画面を自動で更新: ${subject}"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Render のデプロイフックを呼ぶ
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::error::Secrets に RENDER_DEPLOY_HOOK_URL がありません"
+            exit 1
+          fi
+          curl -fsS --retry 3 -o /dev/null -X POST "$HOOK"
+          echo "デプロイを始めました"
+
+  verify:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.deploy.outputs.sha }}
+          persist-credentials: false
+
+      - name: uv を入れる
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - run: uv sync --frozen
+
+      - name: デプロイを待って本番と照合する
+        run: |
+          # Render の反映には60〜90秒かかる。60秒待ってから、最大およそ10分試し直す
+          sleep 60
+          deadline=$(( $(date +%s) + 600 ))
+          i=1
+          while :; do
+            # Render が応答しないと1回の照合が長引くので、1回あたり3分で打ち切る
+            if timeout 180 uv run --no-sync python -m suzuleague.publish \
+                 --room-id "$ROOM_ID" --check --url "$PRODUCTION_URL"; then
+              exit 0
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then break; fi
+            echo "まだ反映されていません（${i}回目）。30秒後に試し直します"
+            i=$((i + 1))
+            sleep 30
+          done
+          echo "::error::本番の画面が更新されません。Render の管理画面から手動でデプロイしてください"
+          exit 1

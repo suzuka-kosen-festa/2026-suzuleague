@@ -93,7 +93,7 @@ uv run suzuleague --offline --web
 | `src/suzuleague/controller.py` | 進行操作の窓口（CLI・司会者画面・Scratch・出演者の回答を直列化） |
 | `src/suzuleague/host.py` | 司会者画面・回答画面の中継（Render 経由）・出演者の合言葉・予備サーバ |
 | `src/suzuleague/host.html` / `player.html` | 司会者画面・出演者の回答画面 |
-| `src/suzuleague/publish.py` | スマホ向けの画面と大画面（6ページ）の cloud-server への書き出しと本番との照合 |
+| `src/suzuleague/publish.py` | スマホ向けの画面と大画面（6ページ）の `server/public/` への書き出しと本番との照合 |
 | `src/suzuleague/stage.py` | ステージ画面（大画面用・出演者用）を Scratch のプロジェクトから作り、書き出す・本番と照合する |
 | `src/suzuleague/stage_result.py` | ステージ画面の全体結果（残りバルーン・順位・優勝）とチーム名の札。絵も SVG でここから作る |
 | `src/suzuleague/sb3.py` | Scratch のプロジェクトのブロックを組み立てる道具（`stage.py` が使う） |
@@ -112,6 +112,7 @@ uv run suzuleague --offline --web
 | `src/suzuleague/audience.py` | 観客ページの生成（問題文を埋め込む） |
 | `src/suzuleague/audience_template.html` | 観客ページ（自己採点・観客ランキング・全体結果） |
 | `src/suzuleague/loadtest.py` | 同時接続数・観客ランキングの一斉送信の負荷テスト（開発用） |
+| `server/` | cloud サーバ（Node.js）。クラウド変数の中継・司会者画面と回答のAPI・画面の配信。Render で稼働 |
 | `tests/` | ユニットテスト（ネットワーク不要。342件） |
 | `launcher/` | ダッシュボードの起動アプリ（`スズリーグ.app`）とターミナル版（`*.command`）。`jetson.sh` は Jetson の遠隔操作 |
 | `docs/scratch/` | Scratch担当に渡すもの（ステージ画面の作り直しで頼っている名前・問題文リスト） |
@@ -120,8 +121,8 @@ uv run suzuleague --offline --web
 ## 開発体制
 
 - このリポジトリ: Python / scratchattach / uv と、スマホの画面（HTML）
-- cloud サーバ: [inouekoshi/cloud-server](https://github.com/inouekoshi/cloud-server)（TurboWarp の cloud-server のフォーク。Render で稼働。
-  このリポジトリへまとめる案は優先度を下げて残してある → [#45](https://github.com/suzuka-kosen-festa/2026-suzuleague/issues/45)）
+- cloud サーバ: [`server/`](server/README.md)（TurboWarp の cloud-server を直したもの。Node.js。Render で稼働。
+  2026-12-21 に [inouekoshi/cloud-server](https://github.com/inouekoshi/cloud-server) から移した。それより前の履歴は元のリポジトリにある）
 - Scratch側: 別担当者が開発（本番プロジェクト [`1364239598`](https://scratch.mit.edu/projects/1364239598/)）。絵・音・演出はそのまま使い、裏方PCとやり取りする部分だけを入れ替えて Render から配る（`uv run python -m suzuleague.stage`）
-- 作業は main に直接コミットして push する（cloud-server の master への push は即本番デプロイ）
+- 作業は main に直接コミットして push する（`src/suzuleague/` か `server/` が変わる push は、そのまま本番にデプロイされる）
 - 連絡・相談はDiscordで随時

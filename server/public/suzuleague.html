@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E5C5C">
+<meta name="robots" content="noindex">
+<title>スズリーグ 観客参加</title>
+<style>
+  :root {
+    --bg: #0E1416;
+    --panel: #182124;
+    --panel-2: #202B2E;
+    --ink: #EAF0EE;
+    --ink-soft: #9FB0AE;
+    --ink-faint: #6E8180;
+    --accent: #FF6B9D;
+    --teal: #4FB3AC;
+    --amber: #F2B455;
+    --line: #2B383A;
+    --f-body: "Hiragino Sans", "Yu Gothic", "Noto Sans JP", system-ui, sans-serif;
+    --f-num: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--f-body);
+    line-height: 1.7;
+    overscroll-behavior: none;
+  }
+
+  body {
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    padding: env(safe-area-inset-top) 1rem calc(env(safe-area-inset-bottom) + 1rem);
+  }
+
+  /* ---- ヘッダ ---- */
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.9rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .brand {
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    font-size: 0.95rem;
+  }
+
+  .conn {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.72rem;
+    color: var(--ink-faint);
+    font-family: var(--f-num);
+  }
+
+  .dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--ink-faint);
+  }
+
+  .conn[data-state="open"] .dot { background: var(--teal); }
+  .conn[data-state="lost"] .dot { background: var(--accent); }
+
+  /* ---- 自分のバルーン ---- */
+
+  .mine {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.9rem 0 1rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .mine .label {
+    font-size: 0.78rem;
+    color: var(--ink-soft);
+  }
+
+  .mine .value {
+    font-family: var(--f-num);
+    font-size: 2rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  .mine .value.is-out { color: var(--accent); }
+
+  .mine .team {
+    font-size: 0.72rem;
+    color: var(--ink-faint);
+    font-family: var(--f-num);
+  }
+
+  /* ---- 本体 ---- */
+
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1.25rem;
+    padding: 1.5rem 0;
+  }
+
+  .stage-label {
+    font-family: var(--f-num);
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--teal);
+  }
+
+  .question {
+    font-size: 1.3rem;
+    font-weight: 700;
+    line-height: 1.6;
+    text-wrap: balance;
+    margin: 0;
+  }
+
+  .hint {
+    font-size: 0.88rem;
+    color: var(--ink-soft);
+    margin: 0;
+  }
+
+  /* ---- 回答入力 ---- */
+
+  .answer-box {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .readout {
+    text-align: center;
+    font-family: var(--f-num);
+    font-size: 3.5rem;
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--amber);
+  }
+
+  .readout small { font-size: 1.5rem; opacity: 0.7; }
+
+  input[type="range"] {
+    width: 100%;
+    height: 2.5rem;
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 0.4rem;
+    border-radius: 999px;
+    background: linear-gradient(to right, var(--amber) var(--pct, 50%), var(--panel-2) var(--pct, 50%));
+  }
+
+  input[type="range"]::-moz-range-track {
+    height: 0.4rem;
+    border-radius: 999px;
+    background: var(--panel-2);
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 2rem;
+    height: 2rem;
+    margin-top: -0.8rem;
+    border-radius: 50%;
+    background: var(--amber);
+    border: 3px solid var(--bg);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    background: var(--amber);
+    border: 3px solid var(--bg);
+  }
+
+  .nudge {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.5rem;
+  }
+
+  button {
+    font-family: inherit;
+    font-size: 1rem;
+    color: var(--ink);
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    padding: 0.7rem 0;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  button:active { background: var(--line); }
+
+  button:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+
+  .lock {
+    width: 100%;
+    background: var(--teal);
+    color: #05201F;
+    font-weight: 700;
+    border-color: var(--teal);
+    padding: 0.9rem 0;
+  }
+
+  .lock[disabled] {
+    background: var(--panel-2);
+    color: var(--ink-faint);
+    border-color: var(--line);
+    font-weight: 400;
+  }
+
+  /* ---- 結果 ---- */
+
+  .result {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    overflow: hidden;
+  }
+
+  .result-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.85rem 1.1rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .result-row:last-child { border-bottom: none; }
+
+  .result-row .k { font-size: 0.85rem; color: var(--ink-soft); }
+
+  .result-row .v {
+    font-family: var(--f-num);
+    font-size: 1.4rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .result-row.is-correct .v { color: var(--teal); }
+  .result-row.is-damage .v { color: var(--accent); }
+  .result-row.is-perfect { background: rgba(79, 179, 172, 0.12); }
+
+  .verdict {
+    text-align: center;
+    padding: 1rem;
+    font-weight: 700;
+    font-size: 1.05rem;
+  }
+
+  /* ---- 待機・情報表示 ---- */
+
+  .idle {
+    text-align: center;
+    padding: 2rem 0;
+    color: var(--ink-soft);
+  }
+
+  .idle .big {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 0.5rem;
+  }
+
+  footer {
+    padding-top: 1rem;
+    border-top: 1px solid var(--line);
+    font-size: 0.72rem;
+    color: var(--ink-faint);
+    text-align: center;
+  }
+
+  /* ---- ニックネーム・順位・全体結果 ---- */
+
+  .join {
+    margin-top: 1rem;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    padding: 0.9rem 1rem;
+  }
+  .join .k { font-size: 0.85rem; color: var(--ink-soft); }
+  .join form { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+  .join input {
+    flex: 1; min-width: 0; font: inherit; font-size: 1rem; padding: 0.6rem 0.75rem;
+    border-radius: 0.5rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+  }
+  .join .skip { background: none; border: 0; color: var(--ink-faint); font-size: 0.78rem; padding: 0.4rem 0; text-decoration: underline; }
+  .join .err { color: var(--accent); font-size: 0.8rem; min-height: 1.2em; }
+
+  .stage-row .v { color: var(--amber); }
+
+  .rank {
+    text-align: center;
+    margin-top: 0.75rem;
+    font-size: 1rem;
+  }
+  .rank b { font-family: var(--f-num); font-size: 1.6rem; color: var(--amber); }
+
+  .board { width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-size: 0.92rem; }
+  .board td { padding: 0.55rem 0.25rem; border-top: 1px solid var(--line); }
+  .board td.num { text-align: right; font-family: var(--f-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .board tr.win td { color: var(--amber); font-weight: 700; }
+  .board-title { font-size: 0.8rem; color: var(--ink-soft); margin-top: 1.25rem; }
+  .winner { text-align: center; }
+  .winner .name { font-size: 1.4rem; font-weight: 700; margin: 0.25rem 0; overflow-wrap: anywhere; }
+  .winner .prize { color: var(--ink-soft); }
+
+  .hidden { display: none !important; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .readout, .mine .value { transition: color 0.2s ease; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="brand">スズリーグ</span>
+  <span class="conn" id="conn" data-state="connecting">
+    <span class="dot"></span><span id="conn-text">接続中…</span>
+  </span>
+</header>
+
+<div class="mine">
+  <div>
+    <div class="label">あなたのバルーン</div>
+    <div class="team" id="team-label">開始前</div>
+  </div>
+  <div class="value" id="my-balloons">100</div>
+</div>
+
+<div class="join hidden" id="join">
+  <div class="k">ランキングに参加するニックネーム（10文字まで）</div>
+  <form id="join-form">
+    <input id="join-name" maxlength="10" autocomplete="nickname" enterkeyhint="done" placeholder="例：すずか">
+    <button type="submit">参加</button>
+  </form>
+  <div class="err" id="join-err"></div>
+  <button type="button" class="skip" id="join-skip">名前を出さずに参加する</button>
+</div>
+
+<main id="main">
+  <div class="idle" id="view-idle">
+    <div class="big">まもなく開始します</div>
+    <div>ステージの進行に合わせて、この画面が切り替わります。<br>そのままお待ちください。</div>
+  </div>
+
+  <div class="hidden" id="view-question">
+    <div class="stage-label" id="q-meta">第1問</div>
+    <p class="question" id="q-text">—</p>
+    <p class="hint" id="q-hint">まもなく回答時間になります。</p>
+  </div>
+
+  <div class="hidden" id="view-answer">
+    <div class="stage-label" id="a-meta">回答時間</div>
+    <p class="question" id="a-text">—</p>
+    <div class="answer-box">
+      <div class="readout"><span id="readout-num">50</span><small>%</small></div>
+      <input type="range" id="slider" min="0" max="100" value="50" step="1"
+             aria-label="あなたの予想（パーセント）">
+      <div class="nudge">
+        <button type="button" data-delta="-10">−10</button>
+        <button type="button" data-delta="-1">−1</button>
+        <button type="button" data-delta="1">+1</button>
+        <button type="button" data-delta="10">+10</button>
+      </div>
+      <button type="button" class="lock" id="lock-btn">この数字で決定</button>
+    </div>
+    <p class="hint" id="a-hint">スライダーか＋−ボタンで数字を合わせてください。</p>
+  </div>
+
+  <div class="hidden" id="view-reveal">
+    <div class="stage-label">正解発表</div>
+    <p class="question" id="r-text">—</p>
+    <div class="result" id="r-box">
+      <div class="result-row is-correct">
+        <span class="k">正解</span><span class="v" id="r-correct">—</span>
+      </div>
+      <div class="result-row">
+        <span class="k">あなたの予想</span><span class="v" id="r-mine">—</span>
+      </div>
+      <div class="result-row is-damage">
+        <span class="k">割れたバルーン</span><span class="v" id="r-damage">—</span>
+      </div>
+      <div class="result-row stage-row hidden" id="r-stage-row">
+        <span class="k">ステージの回答</span><span class="v" id="r-stage">—</span>
+      </div>
+      <div class="verdict" id="r-verdict"></div>
+    </div>
+  </div>
+
+  <div class="hidden" id="view-message">
+    <div class="idle">
+      <div class="big" id="m-title">—</div>
+      <div id="m-body"></div>
+      <div class="rank hidden" id="m-rank"></div>
+    </div>
+  </div>
+
+  <div class="hidden" id="view-final">
+    <div class="winner">
+      <div class="stage-label">優勝</div>
+      <div class="name" id="f-winner">—</div>
+      <div class="prize" id="f-prize"></div>
+    </div>
+    <div class="rank hidden" id="f-rank"></div>
+    <div class="board-title">チームの順位</div>
+    <table class="board"><tbody id="f-teams"></tbody></table>
+    <div class="board-title hidden" id="f-audience-title">観客ランキング（誤差の合計が少ない順）</div>
+    <table class="board"><tbody id="f-audience"></tbody></table>
+  </div>
+</main>
+
+<footer>
+  鈴鹿高専 高専祭2026 ステージイベント「スズリーグ」<br>
+  回答はこの端末の中で採点しています。ランキングのために、ニックネームと成績（誤差の合計）だけを送信します。
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  // 問題文は書き出しのとき（uv run python -m suzuleague.publish）に questions.py から埋め込む。
+  // 正解はここには持たない（先に見えてしまうため）。正解発表時に P2S_CORRECT で届く。
+  var QUESTIONS = {
+  "1": "三重県に住んでいる人は何パーセント？",
+  "2": "テスト期間中、少なくとも3本はエナジードリンクを飲むと答えた人は何パーセント？",
+  "3": "通学に1時間以上かかると答えた人は何パーセント？",
+  "4": "高専に入学して赤点を取ったことはあるという人は何パーセント？",
+  "5": "中学校で内申点45をとったことのある人は何パーセント？",
+  "6": "部活動または同好会に所属している人は何パーセント？",
+  "7": "前校長竹茂求先生のインスタグラムをフォローしている人は何パーセント？",
+  "8": "自分のパソコンを持っていると答えた人は何パーセント？",
+  "9": "テスト期間は日付を跨ぐ前に寝ているという人は何パーセント？",
+  "10": "体操服の色を選べるとしたときに，赤，青，緑，紫，黄色の中で赤を選んだ人は何パーセント？",
+  "11": "鈴鹿高専に第1志望で入学していないという人は何パーセント？",
+  "12": "BeRealをダウンロードしてると答えた人は何パーセント？",
+  "13": "告白したこと・もしくはされたことがあると答えた人は何パーセント？",
+  "14": "高専の定期テストで45点以下を取ったことがあると答えた人は何パーセント？",
+  "15": "中学時代に数学が一番得意だったと答えた人は何パーセント？",
+  "16": "今年度の前期に紙媒体を使って勉強したことがある人は何パーセント？",
+  "17": "3DSで妖怪ウォッチシリーズをプレイしたことがあると答えた人は何パーセント？",
+  "18": "ポテトチップスの味の中で、コンソメ味が１番好きと答えた人は何パーセント？",
+  "19": "身長が175cm以上あると答えた人は何パーセント？",
+  "20": "将来、自分の子供にも高専に入学してほしい人は何パーセント？",
+  "91": "朝ごはんを毎日食べる人の割合は？",
+  "92": "自転車で通学している人の割合は？",
+  "93": "犬より猫が好きな人の割合は？",
+  "94": "休日は昼まで寝ている人の割合は？",
+  "95": "辛い食べ物が苦手な人の割合は？",
+  "96": "毎日湯船につかる人の割合は？",
+  "97": "夏より冬が好きな人の割合は？",
+  "98": "カラオケによく行く人の割合は？"
+};
+  // リハーサル用の問題の ID の範囲 [最初, 最後+1)（questions.py の REHEARSAL_IDS）
+  var REHEARSAL_IDS = [91, 100];
+
+  var ROOM = "1364239598";
+  var INITIAL_BALLOONS = 100;
+
+  // engine.State と対応（docs/game-rules.md の遷移図）
+  var S = {
+    IDLE: 0, TEAM_INTRO: 1, QUESTION: 2, ANSWERING: 3, REVEAL: 4,
+    ROUND_RESULT: 5, TEAM_RESULT: 6, EXHIBITION_ANSWERING: 7, FINAL_RESULT: 8
+  };
+
+  var el = function (id) { return document.getElementById(id); };
+  var views = ["view-idle", "view-question", "view-answer", "view-reveal", "view-message", "view-final"];
+  var MISSED_PENALTY = 50;   // 観客ランキングで未回答の問題に数える誤差（cloud-server と同じ）
+
+  // 正解発表（ステート4）を受けてから、正解を画面に出すまでに待つ時間。
+  // ステージ画面（大画面）はゲージを動かしてから正解を出すので、それより先に出さない。
+  // 長さは書き出しのときに protocol.py の REVEAL_SECONDS から埋め込む（司会の「次へ」も同じあいだ受け付けない）。
+  var REVEAL_DELAY_MS = 15000;
+
+  var state = {
+    vars: {},          // 受信したP2S_*の生値
+    answer: 50,        // スライダーの現在値
+    locked: null,      // 決定した回答（未決定はnull）
+    lockedQid: null,   // locked がどの問題への回答か
+    balloons: INITIAL_BALLOONS,
+    team: 0,
+    scoredQid: null,   // チーム内のバルーンを減らし済みの問題（二重に減らさない）
+    revealQid: null,   // 正解発表を受け取った問題
+    revealAt: 0        // その問題の正解を出してよい時刻（Date.now() と同じ単位）
+  };
+  var revealTimer = null;
+
+  // 観客ランキング用。リロードしても消えないよう localStorage に置く
+  var viewer = { id: null, name: null };
+  var score = { errorSum: 0, answered: 0, lastQuestion: 0, scored: {} };
+
+  // いまの問題に対して決定した回答（ほかの問題のものは無効）
+  function myAnswer(qid) {
+    return state.lockedQid === qid ? state.locked : null;
+  }
+
+  // ---- 表示の切り替え ------------------------------------------------
+
+  function show(which) {
+    views.forEach(function (v) {
+      el(v).classList.toggle("hidden", v !== which);
+    });
+  }
+
+  function setConn(kind, text) {
+    var c = el("conn");
+    c.setAttribute("data-state", kind);
+    el("conn-text").textContent = text;
+  }
+
+  function num(name) {
+    var v = state.vars[name];
+    if (v === undefined || v === null || v === "") return null;
+    var n = Number(v);
+    return isNaN(n) ? null : Math.round(n);
+  }
+
+  function questionText(qid) {
+    return QUESTIONS[String(qid)] || "（問題文の取得に失敗しました）";
+  }
+
+  function metaLabel() {
+    var t = num("P2S_TEAM") || 0;
+    var r = num("P2S_ROUND") || 0;
+    if (!t) return "";
+    return "チーム" + t + " ・ 第" + r + "問";
+  }
+
+  function renderBalloons() {
+    var v = el("my-balloons");
+    v.textContent = state.balloons;
+    v.classList.toggle("is-out", state.balloons <= 0);
+    var t = num("P2S_TEAM") || 0;
+    el("team-label").textContent = t ? "チーム" + t + " と同じ問題に挑戦中" : "開始前";
+  }
+
+  function setSlider(v) {
+    v = Math.max(0, Math.min(100, Math.round(v)));
+    state.answer = v;
+    el("slider").value = v;
+    el("slider").style.setProperty("--pct", v + "%");
+    el("readout-num").textContent = v;
+  }
+
+  // ---- 状態ごとの描画 ------------------------------------------------
+
+  function render() {
+    var st = num("P2S_STATE");
+    var qid = num("P2S_QID") || 0;
+    var team = num("P2S_TEAM") || 0;
+
+    // チームが変わったら自分のバルーンをリセットする。
+    // 挑戦者と同じ条件（1チーム5問・100スタート）で比べられるようにするため。
+    if (team !== state.team) {
+      state.team = team;
+      state.balloons = INITIAL_BALLOONS;
+      state.locked = null;
+      state.lockedQid = null;
+    }
+
+    renderBalloons();
+    clearTimeout(revealTimer);
+    if (st !== S.TEAM_RESULT) el("m-rank").classList.add("hidden");
+
+    if (st === null) { show("view-idle"); return; }
+
+    switch (st) {
+      case S.QUESTION:
+        el("q-meta").textContent = metaLabel();
+        el("q-text").textContent = questionText(qid);
+        el("q-hint").textContent = "まもなく回答時間になります。予想を考えておいてください。";
+        show("view-question");
+        break;
+
+      case S.ANSWERING:
+      case S.EXHIBITION_ANSWERING:
+        el("a-meta").textContent = metaLabel() +
+          (st === S.EXHIBITION_ANSWERING ? " ・ エキシビション" : "");
+        el("a-text").textContent = questionText(qid);
+        if (myAnswer(qid) === null) {
+          el("lock-btn").disabled = false;
+          el("lock-btn").textContent = "この数字で決定";
+          el("a-hint").textContent = "スライダーか＋−ボタンで数字を合わせてください。";
+        } else {
+          el("lock-btn").disabled = true;
+          el("lock-btn").textContent = myAnswer(qid) + "% で決定しました";
+          el("a-hint").textContent = "正解発表をお待ちください。決定後の変更はできません。";
+        }
+        show("view-answer");
+        break;
+
+      case S.REVEAL:
+        renderReveal(qid, revealWait(qid));
+        break;
+
+      case S.ROUND_RESULT:
+        // 司会が次へ進めた後なので、Scratch の演出は終わっている。待たずに出す
+        renderReveal(qid, 0);
+        break;
+
+      case S.TEAM_INTRO:
+        el("m-title").textContent = "チーム" + team + " の登場です";
+        el("m-body").textContent = "あなたのバルーンも100個に戻りました。同じ問題に挑戦できます。";
+        show("view-message");
+        break;
+
+      case S.TEAM_RESULT:
+        el("m-title").textContent = state.balloons > 0
+          ? "あなたはクリア！ 残り " + state.balloons + " 個"
+          : "あなたのバルーンは尽きました";
+        el("m-body").textContent = "ステージの結果発表をご覧ください。";
+        show("view-message");
+        loadMyRank("m-rank");
+        break;
+
+      case S.FINAL_RESULT:
+        renderFinal();
+        break;
+
+      default:
+        show("view-idle");
+    }
+  }
+
+  // 正解発表を受けてから、正解を出してよくなるまでの残りミリ秒。
+  // 出してよい時刻を問題ごとに覚えておき、リロードしても待ち直しにならないようにする。
+  function revealWait(qid) {
+    var now = Date.now();
+    if (state.revealQid !== qid || state.revealAt - now > REVEAL_DELAY_MS) {
+      state.revealQid = qid;
+      state.revealAt = now + REVEAL_DELAY_MS;
+      save();
+    }
+    return Math.max(0, state.revealAt - now);
+  }
+
+  function renderReveal(qid, wait) {
+    var correct = num("P2S_CORRECT");
+    var mine = myAnswer(qid);
+
+    // 正解が未公開（-1）のあいだと、Scratch の演出が終わるまでは待機表示のまま
+    if (correct === null || correct < 0 || wait > 0) {
+      el("m-title").textContent = "正解は…？";
+      el("m-body").textContent = (mine === null ? "" : "あなたの予想は " + mine + "%。") +
+        "ステージの発表をお待ちください。";
+      show("view-message");
+      // 成績は画面に出ないので、待たずに数えて送る（待つあいだに閉じても記録が残る）
+      if (correct !== null && correct >= 0) recordScore(qid, correct, mine);
+      if (wait > 0) revealTimer = setTimeout(render, wait);
+      return;
+    }
+
+    recordScore(qid, correct, mine);
+    showStageAnswer();
+
+    if (mine === null) {
+      el("m-title").textContent = "正解は " + correct + "%";
+      el("m-body").textContent = "今回は回答が間に合いませんでした。次の問題からどうぞ。";
+      show("view-message");
+      return;
+    }
+
+    var damage = Math.abs(correct - mine);
+
+    // 正解発表とラウンド結果の2回描画されるので、バルーンを減らすのは問題ごとに1回だけ
+    if (state.scoredQid !== qid) {
+      state.scoredQid = qid;
+      state.balloons = Math.max(0, state.balloons - damage);
+      renderBalloons();
+      save();
+    }
+
+    el("r-text").textContent = questionText(qid);
+    el("r-correct").textContent = correct + "%";
+    el("r-mine").textContent = mine + "%";
+    el("r-damage").textContent = damage === 0 ? "0（無傷！）" : "−" + damage;
+    el("r-box").querySelector(".is-perfect") &&
+      el("r-box").querySelector(".is-perfect").classList.remove("is-perfect");
+    if (damage === 0) el("r-box").firstElementChild.classList.add("is-perfect");
+
+    el("r-verdict").textContent = damage === 0
+      ? "ぴったり正解！"
+      : (state.balloons > 0
+          ? "残り " + state.balloons + " 個"
+          : "バルーンが尽きました");
+    show("view-reveal");
+  }
+
+  // ---- 回答の確定 ----------------------------------------------------
+
+  function lockAnswer() {
+    state.locked = state.answer;
+    state.lockedQid = num("P2S_QID");
+    el("lock-btn").disabled = true;
+    el("lock-btn").textContent = state.locked + "% で決定しました";
+    el("a-hint").textContent = "正解発表をお待ちください。決定後の変更はできません。";
+    save();
+  }
+
+  // ---- 途中リロードへの備え -------------------------------------------
+
+  function save() {
+    try {
+      sessionStorage.setItem("suzuleague", JSON.stringify({
+        balloons: state.balloons, team: state.team,
+        locked: state.locked, lockedQid: state.lockedQid, scoredQid: state.scoredQid,
+        revealQid: state.revealQid, revealAt: state.revealAt
+      }));
+    } catch (e) { /* プライベートモード等では保存しない */ }
+  }
+
+  function restore() {
+    try {
+      var s = JSON.parse(sessionStorage.getItem("suzuleague") || "{}");
+      if (typeof s.balloons === "number") state.balloons = s.balloons;
+      if (typeof s.team === "number") state.team = s.team;
+      if (typeof s.locked === "number") state.locked = s.locked;
+      if (typeof s.lockedQid === "number") state.lockedQid = s.lockedQid;
+      if (typeof s.scoredQid === "number") state.scoredQid = s.scoredQid;
+      if (typeof s.revealQid === "number") state.revealQid = s.revealQid;
+      if (typeof s.revealAt === "number") state.revealAt = s.revealAt;
+    } catch (e) { /* 壊れていたら初期値のまま */ }
+    try {
+      var v = JSON.parse(localStorage.getItem("suzuleague-viewer") || "null");
+      if (v && typeof v.id === "string") viewer = v;
+      var sc = JSON.parse(localStorage.getItem("suzuleague-score") || "null");
+      if (sc && typeof sc.errorSum === "number") score = sc;
+    } catch (e) { /* 壊れていたら初期値のまま */ }
+    if (!viewer.id) {
+      viewer.id = "v-" + Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+      saveViewer();
+    }
+  }
+
+  function saveViewer() {
+    try { localStorage.setItem("suzuleague-viewer", JSON.stringify(viewer)); } catch (e) { /* 保存できない環境 */ }
+  }
+
+  // ---- 観客ランキング ------------------------------------------------
+  // 成績は端末の中で数え、正解発表のたびに cloud-server へ送る（rankingApi.js）。
+
+  function recordScore(qid, correct, mine) {
+    if (!qid) return;
+    // リハーサルと本番の成績は混ぜない。リハーサルで答えた端末で本番に参加しても、0 から数える
+    var rehearsal = qid >= REHEARSAL_IDS[0] && qid < REHEARSAL_IDS[1];
+    if (!!score.rehearsal !== rehearsal) {
+      score = { errorSum: 0, answered: 0, lastQuestion: 0, scored: {}, rehearsal: rehearsal };
+    }
+    if (score.scored[qid]) return;
+    score.scored[qid] = true;
+    score.lastQuestion = Math.max(score.lastQuestion, qid);
+    if (mine !== null) {
+      score.errorSum += Math.abs(correct - mine);
+      score.answered += 1;
+    }
+    try { localStorage.setItem("suzuleague-score", JSON.stringify(score)); } catch (e) { /* 保存できない環境 */ }
+    submitScore();
+  }
+
+  function displayName() {
+    return viewer.name || ("ゲスト" + viewer.id.slice(-4));
+  }
+
+  function submitScore() {
+    if (!score.lastQuestion) return Promise.resolve();
+    return fetch("api/score", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: viewer.id, name: displayName(), error_sum: score.errorSum,
+        answered: score.answered, last_question: score.lastQuestion
+      })
+    }).then(function (res) {
+      if (res.status === 400) {
+        return res.json().then(function (d) {
+          if (/ニックネーム/.test(d.error || "")) {   // 使えない名前ならゲスト名に戻して出し直す
+            viewer.name = null;
+            saveViewer();
+            el("join-err").textContent = d.error;
+            el("join").classList.remove("hidden");
+            return submitScore();
+          }
+        });
+      }
+    }).catch(function () { /* ランキングは諦めても回答の画面は止めない */ });
+  }
+
+  function loadMyRank(targetId) {
+    fetch("api/ranking?id=" + encodeURIComponent(viewer.id), { cache: "no-store" })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (r) {
+        if (!r || !r.me) return;
+        var t = el(targetId);
+        t.innerHTML = "観客ランキング <b>" + r.me.rank + "</b> 位 / " + r.participants + "人中" +
+          "<br><small>誤差の合計 " + r.me.total + "（未回答は1問" + MISSED_PENALTY + "）</small>";
+        t.classList.remove("hidden");
+      })
+      .catch(function () { /* 表示しないだけ */ });
+  }
+
+  // ステージ（出演者）の回答も出す。採点に使われた回答は P2S_ANSWER で届いている
+  function showStageAnswer() {
+    var answer = num("P2S_ANSWER");
+    var known = answer !== null && answer >= 0;
+    if (known) el("r-stage").textContent = answer + "%";
+    el("r-stage-row").classList.toggle("hidden", !known);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  // 優勝チーム（同点なら複数）。裏方PCが古いと "winner"（1チーム）で届くので、どちらも読む
+  function winnersOf(s) {
+    return s.winners || (s.winner ? [s.winner] : []);
+  }
+
+  function teamLabel(t) {
+    return t.name === "チーム" + t.number ? t.name : "チーム" + t.number + "　" + t.name;
+  }
+
+  var finalLoaded = false;
+  function renderFinal() {
+    show("view-final");
+    loadMyRank("f-rank");
+    if (finalLoaded) return;
+    fetch("api/player/state", { cache: "no-store" })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (d) {
+        var s = d && d.state;
+        if (!s || !s.finished) return;
+        finalLoaded = true;
+        var winners = winnersOf(s);
+        el("f-winner").textContent = winners.length ? winners.map(teamLabel).join("・") : "優勝チームなし";
+        el("f-prize").textContent = winners.length
+          ? (winners.length > 1 ? "同点優勝 ／ " : "") +
+            "残りバルーン " + winners[0].balloons + " ／ 景品：お菓子の詰め合わせ"
+          : "クリアしたチームがありませんでした";
+        // クリアしたチームが先、その中は残りバルーンの多い順。同じなら同じ順位
+        function order(a, b) {
+          var ca = a.status === "クリア" ? 1 : 0, cb = b.status === "クリア" ? 1 : 0;
+          return cb - ca || b.balloons - a.balloons;
+        }
+        var teams = s.teams.slice().sort(order);
+        el("f-teams").innerHTML = teams.map(function (t) {
+          var rank = 1 + teams.filter(function (o) { return order(o, t) < 0; }).length;
+          var win = winners.some(function (w) { return w.number === t.number; });
+          return "<tr" + (win ? ' class="win"' : "") + "><td>" + rank + "位</td><td>" +
+            escapeHtml(teamLabel(t)) + '</td><td class="num">' + t.balloons + "個</td><td>" + t.status + "</td></tr>";
+        }).join("");
+      })
+      .catch(function () { /* 表示しないだけ */ });
+    fetch("api/ranking?limit=5", { cache: "no-store" })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (r) {
+        if (!r || !r.top.length) return;
+        el("f-audience").innerHTML = r.top.map(function (t) {
+          return "<tr><td>" + t.rank + "位</td><td>" + escapeHtml(t.name) +
+            '</td><td class="num">誤差 ' + t.total + "</td></tr>";
+        }).join("");
+        el("f-audience-title").classList.remove("hidden");
+      })
+      .catch(function () { /* 表示しないだけ */ });
+  }
+
+  // ---- ニックネーム --------------------------------------------------
+
+  function setupJoin() {
+    if (viewer.name || viewer.skipped) return;
+    el("join").classList.remove("hidden");
+    el("join-form").addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var name = el("join-name").value.trim();
+      if (!name) return;
+      viewer.name = name;
+      saveViewer();
+      el("join-err").textContent = "";
+      el("join").classList.add("hidden");
+      submitScore();
+    });
+    el("join-skip").addEventListener("click", function () {
+      viewer.skipped = true;
+      saveViewer();
+      el("join").classList.add("hidden");
+    });
+  }
+
+  // ---- cloud サーバへの接続 -------------------------------------------
+  // 観客は読むだけ。S2P_* には絶対に書き込まない（挑戦者の回答として
+  // 採点されてしまうため）。docs/protocol.md の「観客用クライアント」参照。
+
+  var ws = null;
+  var retry = 0;
+
+  function connect() {
+    var proto = location.protocol === "https:" ? "wss:" : "ws:";
+    var url = proto + "//" + location.host;
+
+    try {
+      ws = new WebSocket(url);
+    } catch (e) {
+      scheduleReconnect();
+      return;
+    }
+
+    ws.onopen = function () {
+      retry = 0;
+      setConn("open", "接続中");
+      ws.send(JSON.stringify({
+        method: "handshake",
+        project_id: ROOM,
+        user: "audience" + Math.floor(Math.random() * 1000000)
+      }));
+    };
+
+    ws.onmessage = function (ev) {
+      var changed = false;
+      String(ev.data).split("\n").forEach(function (line) {
+        if (!line) return;
+        var msg;
+        try { msg = JSON.parse(line); } catch (e) { return; }
+        if (msg.method !== "set") return;
+        var name = String(msg.name || "").replace(/^☁\s*/, "");
+        state.vars[name] = msg.value;
+        changed = true;
+      });
+      if (changed) render();
+    };
+
+    ws.onclose = function () {
+      setConn("lost", "再接続します…");
+      scheduleReconnect();
+    };
+
+    ws.onerror = function () { /* onclose で拾う */ };
+  }
+
+  function scheduleReconnect() {
+    retry = Math.min(retry + 1, 6);
+    setTimeout(connect, 500 * retry);
+  }
+
+  // ---- 起動 ----------------------------------------------------------
+
+  el("slider").addEventListener("input", function (e) {
+    var mine = myAnswer(num("P2S_QID"));
+    if (mine !== null) { setSlider(mine); return; }
+    setSlider(Number(e.target.value));
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-delta]"), function (b) {
+    b.addEventListener("click", function () {
+      if (myAnswer(num("P2S_QID")) !== null) return;
+      setSlider(state.answer + Number(b.getAttribute("data-delta")));
+    });
+  });
+
+  el("lock-btn").addEventListener("click", lockAnswer);
+
+  restore();
+  setupJoin();
+  setSlider(state.answer);
+  renderBalloons();
+  show("view-idle");
+  connect();
+})();
+</script>
+</body>
+</html>

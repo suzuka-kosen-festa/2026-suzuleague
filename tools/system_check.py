@@ -3,7 +3,7 @@
 `tools/stage_check.py` はステージ画面だけを見る。こちらは、司会者画面の「次へ」で進め、
 観客ページ・予備の回答画面・ステージ画面（iPad と大画面）が、裏方PCの進行どおりに動くかを見る。
 
-- 隣の cloud-server（`../cloud-server`）を手元で起動し（合言葉つき）、裏方PCのダッシュボードを
+- cloud-server（`server/`）を手元で起動し（合言葉つき）、裏方PCのダッシュボードを
   そこにつないで起動する。本番のサーバとランキングには触れない
 - 画面はすべて WebKit（Safari と同じ）で開く。司会と観客は iPhone、出演者用は iPad（横向き・タッチ）
 - 進め方は本番と同じ。司会者画面の「次へ」だけで進め、出演者の答えは、各チームの1問目は iPad のテンキー、
@@ -364,7 +364,7 @@ STATE_TEXT = {
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="本番と同じ構成で全部の画面を開き、4チーム20問を通して確かめる")
-    parser.add_argument("--server-dir", type=Path, default=DEFAULT_SERVER_DIR, help="cloud-server のクローン先")
+    parser.add_argument("--server-dir", type=Path, default=DEFAULT_SERVER_DIR, help="サーバのフォルダ")
     parser.add_argument("--teams", type=Path, default=REPO / "teams.json", help="チーム構成（既定はアプリの「本番」と同じ teams.json）")
     parser.add_argument("--headed", action="store_true", help="ブラウザを見えるように開く")
     args = parser.parse_args(argv)

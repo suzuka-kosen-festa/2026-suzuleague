@@ -77,7 +77,7 @@
 
 **11/30 時点：実装と問題の確定が済み、本番の Render に反映してある。** 11/18 と 11/19 にリハーサルの2問を本番の Render で最後まで通し、見つかった点を直した。11/30 には部門の分け方を変えた。残りは問題数の決定と実機での確認（[#63](https://github.com/suzuka-kosen-festa/2026-suzuleague/issues/63)）、当日の準備（[#67](https://github.com/suzuka-kosen-festa/2026-suzuleague/issues/67)）。これまでの経緯は [status.md](../status.md#これまでの記録新しい順) にある。
 
-画面は main に push すれば自動で反映される。サーバ側の変更も要るときは、**cloud-server の `src/hostApi.js` を先にデプロイし、そのあと suzuleague の main に push する**。順番を逆にすると次のことが起きる。古いサーバは部門番号での回答を知らないので、どの部門の回答も弾かれる。また、司会者画面が、まだ存在しない `furikaeri-host.html` に移って開けなくなる。
+画面は main に push すれば自動で反映される。サーバ側の変更も要るときは、`server/` と画面を1回の push にまとめる（12/21 に cloud-server をこのリポジトリへまとめてから。それまでは、サーバを先にデプロイする必要があった）。
 
 | 期間 | やること | 終わりの目安 |
 |---|---|---|

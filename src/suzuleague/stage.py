@@ -1,4 +1,4 @@
-"""Scratch のステージ画面を本番用に作り直し、cloud-server から配れる形にする。
+"""Scratch のステージ画面を本番用に作り直し、cloud-server（server/）から配れる形にする。
 
 元は Scratch担当のプロジェクト（https://scratch.mit.edu/projects/1364239598/）。
 絵・音・演出はそのまま使い、そこから2つの画面を作る。
@@ -19,7 +19,7 @@
 頼っているのは REQUIRED_MESSAGES のメッセージ名と REQUIRED_VARIABLES の変数だけなので、
 Scratch担当が絵や演出を直しても、作り直せばそのまま取り込める。
 
-    # 作って cloud-server の public/stage/ に書き出す（隣に cloud-server がある前提）
+    # 作って server/public/stage/ に書き出す
     uv run python -m suzuleague.stage
 
     # 本番で配信中のものが、今の Scratch プロジェクトから作ったものと同じか確かめる
@@ -1062,7 +1062,7 @@ def build(
 ) -> None:
     public = server_dir / "public"
     if not public.is_dir():
-        raise FileNotFoundError(f"{public} がありません（cloud-server の場所を --server-dir で指定）")
+        raise FileNotFoundError(f"{public} がありません（サーバの場所を --server-dir で指定）")
     project, modified = fetch_project(project_id)
     print(f"元のプロジェクト: {project_id}（最終更新 {modified}）")
     for variant, label in VARIANTS.items():
@@ -1075,7 +1075,7 @@ def build(
         version = {"source": project_id, "source_modified": modified, "room": room_id, "digest": digest(made)}
         write_variant(packed, public / "stage" / variant, version)
         print(f"  → public/stage/{variant}/")
-    print(f"→ {server_dir} で差分を確認してコミットし、master に入れると Render がデプロイします")
+    print(f"→ {server_dir} で差分を確認してコミットし、main に push すると本番にデプロイされます")
 
 
 def add_rehearsal(server_dir: Path) -> None:
@@ -1105,7 +1105,7 @@ def add_rehearsal(server_dir: Path) -> None:
         version |= {"digest": digest(project), "rehearsal": "added"}
         version_file.write_text(json.dumps(version, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"  → public/stage/{variant}/ をリハーサルに対応させました")
-    print(f"→ {server_dir} で差分を確認してコミットし、master に入れると Render がデプロイします")
+    print(f"→ {server_dir} で差分を確認してコミットし、main に push すると本番にデプロイされます")
 
 
 # 本番（11/1）は、この中身の画面で行うと決めた（2026-10-30）。Scratch の 10/18 の版から作り、
@@ -1164,9 +1164,9 @@ def check(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Scratch のステージ画面を作り直して cloud-server に書き出す")
+    parser = argparse.ArgumentParser(description="Scratch のステージ画面を作り直して server/public/stage/ に書き出す")
     parser.add_argument("--room-id", default=SCRATCH_PROJECT_ID, help="接続先のルームID（観客ページと同じもの）")
-    parser.add_argument("--server-dir", type=Path, default=DEFAULT_SERVER_DIR, help="cloud-server のクローン先")
+    parser.add_argument("--server-dir", type=Path, default=DEFAULT_SERVER_DIR, help="サーバのフォルダ")
     parser.add_argument("--check", action="store_true", help="書き出さずに、本番で配信中の画面と照合する")
     parser.add_argument(
         "--add-rehearsal", action="store_true", help="書き出してある画面に、リハーサル用の問題文だけを足す"
@@ -1199,7 +1199,7 @@ def main(argv: list[str] | None = None) -> int:
             for p in problems:
                 print(f"✗ {p}")
             if problems:
-                print("→ uv run python -m suzuleague.stage で作り直し、cloud-server にコミットしてください")
+                print("→ uv run python -m suzuleague.stage で作り直し、コミットして main に push してください")
                 return 1
             print(f"✓ {args.url} のステージ画面 {len(VARIANTS)} 件は、今の Scratch プロジェクトから作ったものと一致しています")
             return 0

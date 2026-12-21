@@ -44,9 +44,9 @@ BOARD_PAGE_PATH = Path(__file__).parent / "board.html"
 FURIKAERI_PAGE_PATH = Path(__file__).parent / "furikaeri.html"
 FURIKAERI_HOST_PAGE_PATH = Path(__file__).parent / "furikaeri-host.html"
 TOKEN_HEADER = "X-Host-Token"
-# 書き出してある Scratch のステージ画面（cloud-server の public/stage/）。部門対抗モードの大画面が
+# 書き出してある Scratch のステージ画面（server/public/stage/）。部門対抗モードの大画面が
 # 正解発表で重ねて出すので、手元で配るとき（serve_local）もここから配る。publish.DEFAULT_SERVER_DIR と同じ場所
-LOCAL_STAGE_DIR = Path(__file__).resolve().parents[2].parent / "cloud-server" / "public" / "stage"
+LOCAL_STAGE_DIR = Path(__file__).resolve().parents[2] / "server" / "public" / "stage"
 STATIC_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
@@ -537,7 +537,7 @@ def serve_local(
     操作はその場で実行する。合言葉は要らない（127.0.0.1 でしか待ち受けないため）。
     回答ページ（/player.html）と大画面（/board.html）も同じように開ける。Render を通さずに
     手元で通し試験をするためのもので、回答の受け付けは cloud-server と同じ照合をここでまねる。
-    大画面が正解発表で重ねる Scratch のステージ画面（/stage/view/）は、stage_dir（隣の cloud-server に
+    大画面が正解発表で重ねる Scratch のステージ画面（/stage/view/）は、stage_dir（server/public/stage/ に
     書き出してあるもの）から配る。なければ大画面は Scratch の演出を飛ばす。
     """
     session: dict[str, Any] = {"seq": 0, "last_command": None}

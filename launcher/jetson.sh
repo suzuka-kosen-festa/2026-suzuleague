@@ -67,6 +67,7 @@ setup() {
     --exclude .git/ --exclude .venv/ --exclude launcher/run/ --exclude '__pycache__/' \
     --exclude .pytest_cache/ --exclude .ruff_cache/ --exclude .DS_Store --exclude '*.app/' \
     --exclude tools/stage-packager/node_modules/ --exclude tools/stage-packager/.assets/ \
+    --exclude server/node_modules/ --exclude server/logs/ \
     ./ "$JETSON_HOST:$JETSON_DIR/" || fail "Jetson にコードを送れませんでした。"
   # uv は Mac と同じ公式の手順で入れる。依存は uv.lock のとおりにそろえる（Python 3.12 も uv が入れる）
   remote "export PATH=\$HOME/.local/bin:\$PATH

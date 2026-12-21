@@ -1,0 +1,925 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>部門対抗 スズリーグ</title>
+<!--
+  部門対抗モード（振り返り会 2026-12-03）の大画面。プロジェクターに映す、入力のない画面。
+  Render（cloud-server の public/board.html）から配信し、1秒ごとに公開用の状態（api/player/state）を読む。
+  元ファイルは suzuleague リポジトリの src/suzuleague/board.html。書き出しは uv run python -m suzuleague.publish。
+  設計は docs/furikaeri/design.md の「大画面ページ」。
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Noto+Sans+JP:wght@700;900&display=swap">
+<style>
+  /* 見た目は高専祭の公式HP（テーマ「collage」）のデザインシステムに合わせる。
+     白い紙に、赤・青・黄・黒のテープとハードシャドウのカードを貼る。色は HP の global.css と同じ値 */
+  :root {
+    --blue: #1a33d6;
+    --red: #e31b23;
+    --yellow: #f4d21f;
+    --ink: #111111;
+    --paper: #f8f8f8;
+    --grey: #8c8c8c;
+    --font-body: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", system-ui, sans-serif;
+    --font-num: "Bebas Neue", "Impact", "Arial Black", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  /* 画面は 16:10 より横長を前提に作ってある。4:3 などの縦長の画面では、横幅に合わせた 16:10 の枠に
+     収めて上下を余白にする（崩れないように）。中の寸法は vh ではなく、枠の高さの 1% の --h を単位にして書く
+     （16:10 より横長の画面では --h は 1vh と同じ） */
+  /* --band は 4:3 などで枠の上下にできる余白の高さ（16:10 より横長なら 0）。★の飾りは、これを足して枠を基準に置く（中身に重ならない位置） */
+  :root { --h: min(1vh, .625vw); --band: calc((100vh - 100 * var(--h)) / 2); }
+  html {
+    margin: 0; height: 100%; background: var(--paper);
+    display: flex; align-items: center;
+  }
+  body {
+    margin: 0;
+    position: relative;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-body);
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    width: 100vw; height: calc(100 * var(--h)); flex: none;
+    padding: calc(2.6 * var(--h)) 2.6vw calc(3 * var(--h));
+    gap: calc(2.2 * var(--h));
+  }
+  /* 紙の質感（HP の body::after と同じノイズ） */
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50;
+    background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.9" numOctaves="4" seed="11"/><feColorMatrix type="saturate" values="0"/></filter><rect width="240" height="240" filter="url(%23n)"/></svg>');
+    background-size: 240px 240px; opacity: .1; mix-blend-mode: multiply;
+  }
+  .num { font-family: var(--font-num); letter-spacing: .01em; }
+  [hidden] { display: none !important; }
+
+  /* ---- テープ（文字にはフィルタを掛けず、::before の地にだけ掛ける） ---- */
+  .tape { position: relative; z-index: 0; display: inline-block; font-weight: 900; }
+  .tape::before {
+    content: ""; position: absolute; inset: 0; z-index: -1;
+    background: var(--tape-bg, var(--ink)); filter: url(#tape-edge);
+  }
+
+  /* ---- 四隅の貼り紙（飾り。内容の後ろに敷く） ---- */
+  .deco { position: fixed; pointer-events: none; z-index: 0; }
+  .deco.dots {
+    top: calc(-5 * var(--h)); left: calc(-4 * var(--h)); width: calc(26 * var(--h)); height: calc(20 * var(--h)); transform: rotate(-9deg);
+    background: #fff radial-gradient(circle, var(--ink) 30%, transparent 33%) 0 0 / calc(2.2 * var(--h)) calc(2.2 * var(--h));
+    filter: url(#torn-edge);
+  }
+  .deco.check {
+    top: calc(-3 * var(--h)); right: calc(-3 * var(--h)); width: calc(22 * var(--h)); height: calc(15 * var(--h)); transform: rotate(7deg);
+    background: repeating-conic-gradient(var(--blue) 0 25%, #fff 0 50%) 0 0 / calc(3 * var(--h)) calc(3 * var(--h));
+    filter: url(#torn-edge);
+  }
+  .deco.stripe {
+    bottom: calc(-4 * var(--h)); left: calc(-5 * var(--h)); width: calc(30 * var(--h)); height: calc(11 * var(--h)); transform: rotate(8deg);
+    background: repeating-linear-gradient(45deg, var(--red) 0 calc(1.1 * var(--h)), #fff calc(1.1 * var(--h)) calc(2.2 * var(--h)));
+    filter: url(#torn-edge);
+  }
+  .deco.bluedots {
+    bottom: calc(-6 * var(--h)); right: calc(-4 * var(--h)); width: calc(28 * var(--h)); height: calc(18 * var(--h)); transform: rotate(-6deg);
+    background: #fff radial-gradient(circle, var(--blue) 32%, transparent 35%) 0 0 / calc(1.8 * var(--h)) calc(1.8 * var(--h));
+    filter: url(#torn-edge);
+  }
+  .deco.star { font-family: var(--font-num); line-height: 1; }
+  .deco.s1 { top: calc(var(--band) + 10 * var(--h)); right: .3vw; font-size: calc(5 * var(--h)); color: var(--red); transform: rotate(14deg); }
+  .deco.s3 { top: calc(var(--band) + 1.6 * var(--h)); left: 44vw; font-size: calc(3.4 * var(--h)); color: var(--blue); transform: rotate(8deg); }
+
+  /* ---- 上部（タイトル・問題・正解） ---- */
+  .top, .grid { position: relative; z-index: 1; }
+  .top { display: flex; flex-direction: column; gap: calc(1.6 * var(--h)); min-height: calc(28 * var(--h)); }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 2vw; }
+  .brand {
+    font-size: calc(3 * var(--h)); letter-spacing: .08em; color: #fff;
+    padding: calc(.7 * var(--h)) 1.8vw; transform: rotate(-1.6deg); margin-left: 1vw;
+  }
+  .brand b { color: var(--yellow); }
+  .round {
+    --tape-bg: var(--red); color: #fff; font-size: calc(3.2 * var(--h)); padding: calc(.6 * var(--h)) 1.8vw; transform: rotate(1.4deg);
+  }
+  .tag {
+    --tape-bg: var(--yellow); color: var(--ink); font-size: calc(2.2 * var(--h)); letter-spacing: 0;
+    padding: calc(.3 * var(--h)) 1vw; margin-left: 1.2vw; transform: rotate(3deg); vertical-align: middle;
+  }
+  .main-line {
+    flex: 1; display: flex; align-items: center; justify-content: center; gap: 3.4vw;
+    text-align: center;
+  }
+  /* 問題文は、黄色いテープで留めた白いカードに載せる */
+  .question {
+    position: relative; max-width: 86vw;
+    font-size: calc(5.2 * var(--h)); font-weight: 900; line-height: 1.4; text-wrap: balance;
+    word-break: auto-phrase;  /* 「未来」などの言葉の途中で改行しない（Chrome。ほかのブラウザでは無視される） */
+    background: #fff; border: calc(.3 * var(--h)) solid var(--ink); box-shadow: calc(.9 * var(--h)) calc(.9 * var(--h)) 0 var(--ink);
+    padding: calc(2.4 * var(--h)) 2.8vw calc(2.2 * var(--h)); transform: rotate(-.6deg);
+  }
+  .question::before {
+    content: ""; position: absolute; top: calc(-1.6 * var(--h)); left: 3vw; width: calc(14 * var(--h)); height: calc(3.2 * var(--h));
+    background: var(--yellow); transform: rotate(-4deg); filter: url(#tape-edge);
+  }
+  .question.phrased span { white-space: nowrap; }  /* auto-phrase が使えないブラウザ（Safari・iPad）。改行する位置は phrases で入れる */
+  .question.small { font-size: calc(3.4 * var(--h)); max-width: 52vw; text-align: left; }
+  .correct {
+    display: flex; align-items: center; gap: 1.6vw; white-space: nowrap;
+    animation: pop .5s cubic-bezier(.2,1.6,.4,1);
+  }
+  .correct b {
+    --tape-bg: var(--yellow); font-family: var(--font-num); font-weight: 400;
+    font-size: calc(19 * var(--h)); line-height: .95; padding: calc(1.6 * var(--h)) 2.4vw 0; transform: rotate(2deg);
+  }
+  .correct b small { font-size: calc(9 * var(--h)); }
+  .headline { color: #fff; font-size: calc(6.6 * var(--h)); letter-spacing: .04em; padding: calc(1.2 * var(--h)) 2.6vw; transform: rotate(-1.2deg); }
+  .headline.win {
+    --tape-bg: var(--red); font-size: calc(8.6 * var(--h)); padding: calc(1.4 * var(--h)) 3vw; white-space: nowrap;
+    animation: pop .6s cubic-bezier(.2,1.6,.4,1);
+  }
+  .win-wrap { display: flex; align-items: center; gap: 2vw; }
+  .win-wrap .star { font-family: var(--font-num); line-height: 1; font-size: calc(11 * var(--h)); }
+  .win-wrap .star.l { color: var(--yellow); transform: rotate(-14deg); }
+  .win-wrap .star.r { color: var(--blue); transform: rotate(12deg); }
+
+  /* 待機中：ルールのカードと QR */
+  .rules {
+    position: relative; text-align: left; font-size: min(calc(3.2 * var(--h)), 1.8vw); font-weight: 700; line-height: 1.85;
+    background: #fff; border: calc(.3 * var(--h)) solid var(--ink); box-shadow: calc(.9 * var(--h)) calc(.9 * var(--h)) 0 var(--ink);
+    padding: calc(2.6 * var(--h)) 2.6vw calc(2.2 * var(--h)); transform: rotate(-.8deg);
+  }
+  .rules::before {
+    content: ""; position: absolute; top: calc(-1.5 * var(--h)); right: 3vw; width: calc(13 * var(--h)); height: calc(3 * var(--h));
+    background: var(--blue); transform: rotate(5deg); filter: url(#tape-edge);
+  }
+  .rules b { font-weight: 900; background: linear-gradient(transparent 58%, var(--yellow) 58%); }
+  .qr { display: flex; align-items: center; gap: 2vw; text-align: left; transform: rotate(1deg); }
+  .qr .code { --tape-bg: var(--yellow); padding: calc(1.8 * var(--h)); }
+  .qr svg { display: block; width: calc(23 * var(--h)); height: calc(23 * var(--h)); background: #fff; padding: calc(.6 * var(--h)); }
+  .qr div { font-size: min(calc(2.7 * var(--h)), 1.52vw); font-weight: 700; line-height: 1.7; }
+  .qr div b { --tape-bg: var(--blue); color: #fff; white-space: nowrap; font-size: min(calc(3 * var(--h)), 1.69vw); padding: calc(.4 * var(--h)) 1.2vw; margin-bottom: calc(1.2 * var(--h)); transform: rotate(-2deg); }
+  .qr .teams { display: block; margin-top: calc(1.2 * var(--h)); font-size: min(calc(3 * var(--h)), 1.69vw); font-weight: 900; }
+  .qr .teams em { font-style: normal; color: var(--red); }
+  .status-line { text-align: center; font-size: calc(3.2 * var(--h)); font-weight: 700; }
+  .status-line b { font-weight: 900; color: var(--red); }
+
+  /* ---- 部門のカード（白地・黒枠・ハードシャドウ。少しずつ傾けて貼る） ---- */
+  .grid { flex: 1; display: flex; flex-direction: column; gap: calc(3 * var(--h)); justify-content: center; }
+  .row { display: flex; gap: 1.6vw; justify-content: center; flex: 1; max-height: calc(31 * var(--h)); }
+  .card {
+    position: relative; width: 17.4vw;
+    background: #fff; border: calc(.3 * var(--h)) solid var(--ink); box-shadow: calc(.7 * var(--h)) calc(.7 * var(--h)) 0 var(--ink);
+    padding: calc(2.2 * var(--h)) 1vw calc(1.4 * var(--h)); display: flex; flex-direction: column; gap: calc(.8 * var(--h));
+    transform: rotate(var(--tilt, 0deg));
+    transition: transform .6s, opacity .4s, background .3s, box-shadow .3s;
+  }
+  .row .card:nth-child(4n+1) { --tilt: -.9deg; --tape-bg: var(--yellow); }
+  .row .card:nth-child(4n+2) { --tilt: .7deg;  --tape-bg: var(--red); }
+  .row .card:nth-child(4n+3) { --tilt: -.4deg; --tape-bg: var(--blue); }
+  .row .card:nth-child(4n+4) { --tilt: 1deg;   --tape-bg: var(--yellow); }
+  .row:nth-child(2) .card:nth-child(odd) { --tilt: .8deg; }
+  .card::before {
+    content: ""; position: absolute; top: calc(-1.4 * var(--h)); left: 50%; width: calc(10 * var(--h)); height: calc(2.6 * var(--h)); margin-left: calc(-5 * var(--h));
+    background: var(--tape-bg); transform: rotate(-3deg); filter: url(#tape-edge);
+  }
+  .card.answered { box-shadow: calc(.7 * var(--h)) calc(.7 * var(--h)) 0 var(--blue); border-color: var(--blue); }
+  .card.out {
+    background: repeating-linear-gradient(135deg, #f1f1f1 0 calc(1 * var(--h)), #e6e6e6 calc(1 * var(--h)) calc(2 * var(--h)));
+    border-color: var(--grey); box-shadow: calc(.7 * var(--h)) calc(.7 * var(--h)) 0 var(--grey);
+  }
+  .card.out::before { background: #bdbdbd; }
+  .card.out .name, .card.out .count, .card.out .count small { color: var(--grey); }
+  .card.top1 { background: var(--yellow); }
+  .card.top1::after {
+    content: "★"; position: absolute; top: calc(-3.4 * var(--h)); right: -1.4vw; font-family: var(--font-num);
+    font-size: calc(7 * var(--h)); line-height: 1; color: var(--red); transform: rotate(16deg);
+  }
+  .head { display: flex; align-items: center; gap: .6vw; }
+  .name {
+    /* 横幅の狭い画面（4:3 など）でも8文字の「ステージイベント」が1行に入るよう、幅でも上限を決める。
+       それより長い名前は card() が文字数に合わせて縮める */
+    flex: 1; min-width: 0; font-size: min(calc(2.8 * var(--h)), 1.75vw); font-weight: 900; line-height: 1.25; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .count-row { display: flex; align-items: flex-end; justify-content: space-between; gap: .6vw; }
+  .side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: calc(.8 * var(--h)); padding-bottom: calc(.4 * var(--h)); }
+  .rank { flex: none; font-size: calc(3.2 * var(--h)); font-weight: 900; line-height: 1; }
+  .card.top1 .rank { color: var(--red); }
+  .count {
+    font-family: var(--font-num); font-size: calc(9.6 * var(--h)); line-height: .9; color: var(--red); white-space: nowrap;
+  }
+  .count small { font-family: var(--font-body); font-size: calc(2.3 * var(--h)); font-weight: 900; color: var(--ink); margin-left: .3vw; }
+  .meter { height: calc(1.7 * var(--h)); border: calc(.25 * var(--h)) solid var(--ink); background: #fff; overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--red); transition: width .25s linear; }
+  .card.out .meter { border-color: var(--grey); }
+  .card.out .meter i { background: var(--grey); }
+  .slot {
+    margin-top: auto; min-height: calc(6.8 * var(--h)); border: calc(.25 * var(--h)) dashed var(--ink); background: rgba(255,255,255,.7);
+    display: flex; align-items: center; justify-content: center; gap: .8vw;
+    font-size: calc(2.6 * var(--h)); font-weight: 700; color: #555;
+  }
+  .card.out .slot { border-color: var(--grey); }
+  .slot.done { background: var(--blue); border: calc(.25 * var(--h)) solid var(--blue); color: #fff; font-weight: 900; }
+  .slot .guess { font-family: var(--font-num); font-size: min(calc(6.4 * var(--h)), 3.6vw); line-height: 1; color: var(--ink); padding-top: calc(.6 * var(--h)); }
+  .slot .guess small { font-size: calc(3.2 * var(--h)); }
+  .slot .note { font-size: calc(2.4 * var(--h)); font-weight: 900; color: var(--ink); white-space: nowrap; }
+  .slot .note b { font-family: var(--font-num); font-weight: 400; color: var(--red); font-size: calc(3.8 * var(--h)); vertical-align: calc(-.3 * var(--h)); }
+  .slot.flip { animation: flip .5s ease-out backwards; }
+  .badge {
+    --tape-bg: var(--ink); flex: none; color: #fff; font-size: calc(1.9 * var(--h)); padding: calc(.2 * var(--h)) .6vw; transform: rotate(-4deg);
+  }
+
+  /* ---- 正解発表の後半：各カードのバルーン数が「−12」の札と一緒に数え下がる ---- */
+  /* 減る数の札は、数字の右（脱落の札・順位と同じ欄）に貼る。数え下げの前に貼りつく */
+  .side .dmg {
+    --tape-bg: var(--red); font-family: var(--font-num); font-weight: 400; font-size: min(calc(5 * var(--h)), 2.8vw); line-height: 1;
+    color: #fff; padding: calc(.8 * var(--h)) .55vw calc(.2 * var(--h)); transform: rotate(-4deg);
+    animation: stamp .35s cubic-bezier(.3,1.5,.5,1) backwards;
+  }
+  .side .dmg.zero {
+    --tape-bg: var(--yellow); font-family: var(--font-body); font-weight: 900; color: var(--ink);
+    /* 「100個」の横でもカードからはみ出さない大きさ（11/19 に1920×1080と4:3で確認） */
+    font-size: min(calc(2.2 * var(--h)), 1.15vw); padding: calc(.5 * var(--h)) .4vw; white-space: nowrap;
+  }
+  /* 数え下げのあいだ、数字は1つ減るたびに小さく弾む */
+  .count .n { display: inline-block; }
+  .count .n.bump { animation: bump .16s ease-out; }
+  /* 横棒は、減る分を黄色の斜線で残し、数え下げに合わせて縮める */
+  .meter { position: relative; }
+  .meter b {
+    position: absolute; top: 0; bottom: 0; display: block;
+    background: repeating-linear-gradient(135deg, var(--yellow) 0 calc(.6 * var(--h)), var(--ink) calc(.6 * var(--h)) calc(.9 * var(--h)));
+  }
+  .badge.new { animation: stamp .35s cubic-bezier(.3,1.5,.5,1) backwards; }
+  @keyframes stamp { from { transform: scale(2.2) rotate(-12deg); opacity: 0; } to { opacity: 1; } }
+  @keyframes bump { 50% { transform: translateY(calc(.5 * var(--h))) scale(1.06); } }
+
+  /* ---- 正解発表の前半：Scratch のステージ画面を重ねる（高専祭の演出をそのまま流す） ---- */
+  /* ステージは 4:3 のまま、画面に収まるいちばん大きな大きさで出す。
+     消すときはゆっくり薄くして、下の大画面（上に「正解 ◯◯%」を出したカード）に移る */
+  .stage-wrap {
+    position: fixed; inset: 0; z-index: 40; background: var(--paper);
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; visibility: hidden; transition: opacity 1.2s ease-in-out, visibility 0s 1.2s;
+  }
+  .stage-wrap.on { opacity: 1; visibility: visible; transition: opacity .5s; }
+  .stage-box {
+    --sw: min(100vw - 4vmin, (100vh - 4vmin) * 4 / 3);
+    width: var(--sw); height: calc(var(--sw) * .75);
+    border: .4vmin solid var(--ink); box-shadow: .9vmin .9vmin 0 var(--ink); background: #000;
+  }
+  .stage-box iframe { display: block; width: 100%; height: 100%; border: 0; }
+
+  /* 音の案内は、カードのない上の帯（上の青い★（44vw）の右、右上の「第N問」の札の左）に貼る。
+     左下に置くと左下のカードの下端に重なり、タイトルのすぐ右に置くとリハーサルの札に重なる */
+  .sound {
+    position: fixed; left: calc(44vw + 5 * var(--h)); top: calc(var(--band) + 3.4 * var(--h)); z-index: 45; border: 0; cursor: pointer;
+    font-family: var(--font-body); font-size: calc(1.8 * var(--h)); font-weight: 900; color: var(--ink); white-space: nowrap;
+    --tape-bg: var(--yellow); padding: calc(.5 * var(--h)) 1vw; transform: rotate(1.2deg);
+  }
+  /* 正解発表の前半（Scratch の画面を重ねている間）は、右下の隅へ移す */
+  .stage-wrap.on ~ .sound { left: auto; top: auto; right: .6vw; bottom: .6vh; }
+
+  .conn {
+    position: fixed; right: 1vw; bottom: calc(.8 * var(--h)); z-index: 2; font-size: calc(1.6 * var(--h)); font-weight: 700; color: #777; opacity: .7;
+  }
+  /* つながらないときは、隅の飾り（青い点）より手前に、白地で目立たせる（裏方が気づけるように） */
+  .conn[data-kind="ng"] { z-index: 46; color: var(--red); opacity: 1; background: #fff; border: calc(.25 * var(--h)) solid var(--red); padding: calc(.3 * var(--h)) .8vw; font-size: calc(2 * var(--h)); }
+  .empty { margin: auto; font-size: calc(4 * var(--h)); font-weight: 900; }
+
+  @keyframes pop { from { transform: scale(.6); opacity: 0; } to { opacity: 1; } }
+  @keyframes flip { from { transform: rotateX(90deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<!-- テープのちぎれと紙の破れ（HP の SvgDefs.astro と同じフィルタ） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="tape-edge" x="-10%" y="-30%" width="120%" height="160%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.045 0.28" numOctaves="3" seed="7" result="n" />
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="7" />
+    </filter>
+    <filter id="torn-edge" x="-15%" y="-15%" width="130%" height="130%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="4" seed="3" result="n" />
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="14" />
+    </filter>
+  </defs>
+</svg>
+<div class="deco dots" aria-hidden="true"></div>
+<div class="deco check" aria-hidden="true"></div>
+<div class="deco stripe" aria-hidden="true"></div>
+<div class="deco bluedots" aria-hidden="true"></div>
+<div class="deco star s1" aria-hidden="true">★</div>
+<div class="deco star s3" aria-hidden="true">★</div>
+<section class="top">
+  <div class="bar">
+    <div class="brand tape">部門対抗 <b>スズリーグ</b><span id="tag" class="tag tape" hidden>リハーサル</span></div>
+    <div id="round" class="round tape" hidden></div>
+  </div>
+  <div id="main" class="main-line"></div>
+  <div id="status" class="status-line"></div>
+</section>
+<section id="grid" class="grid"></section>
+<div id="conn" class="conn">接続中…</div>
+<!-- 正解発表の前半に重ねる Scratch のステージ画面（書き出した /stage/view/） -->
+<div id="stage-wrap" class="stage-wrap" aria-hidden="true">
+  <div class="stage-box"><iframe id="stage-frame" title="Scratch のステージ画面" allow="autoplay" tabindex="-1"></iframe></div>
+</div>
+<button id="sound" class="sound tape" type="button">🔈 クリックで音が出ます</button>
+
+<script>
+(function () {
+  "use strict";
+
+  var POLL_MS = 1000;
+  var STALE_SEC = 8;
+  // 正解発表は2段に分ける（battle_host.BATTLE_REVEAL_HOLD の中に収める）。
+  //   前半: 高専祭の Scratch の演出をそのまま重ねる（stage）。STAGE_TEAM の部門がプレイ中のチームの役になり、
+  //         予想のピン・ゲージ・正解・誤差・鳩が割る風船・GAME OVER まで流してから、薄くしてカードの画面に移る
+  //   後半: 各カードに「−12」の札が貼られ、全部門のバルーン数が数え下がる（REVEAL_COUNT_MS）
+  var STAGE_TEAM = 1;             // Scratch でずっと動かす部門（委員長＆執行部＆協賛）。参加していなければ、参加部門の先頭
+  var REVEAL_COUNT_MS = 3000;     // 後半: バルーンを数え下げる長さ
+  var CHIP_LEAD_MS = 600;         // 後半: 「−12」の札を貼ってから数え下げを始めるまで
+  var STAGE_POP_LEAD_MS = 1600;   // 前半: 正解が出てから、風船が割れ始めるまで（Scratch の作り。0.5＋1秒）
+  var STAGE_PERFECT_MS = 5000;    // 前半: ぴったりのとき、正解が出てから演出が終わるまで（1.5＋0.3×10秒）
+  var STAGE_GAMEOVER_MS = 4800;   // 前半: ゲームオーバーになってから、文字が出そろって少し見せるまで（3＋0.8秒）
+  var STAGE_AFTER_MS = 1300;      // 前半: 演出が終わってから、薄くし始めるまで
+  var STAGE_TIMEOUT_MS = 26500;   // 前半: 演出の終わりが分からなくても、始めてからここで薄くし始める
+  var PREPARE_WAIT_MS = 3000;     // 前半: Scratch が回答受付を組み立て終えるのを待つ上限（間に合わなければ後半だけ）
+  var STAGE_FADE_MS = 1200;       // 重ねた画面を薄くして消すのにかける時間（CSS の .stage-wrap と合わせる）
+  // Scratch の素材（書き出したステージ画面の assets/ にある。ファイル名は中身のハッシュなので変わらない）
+  var ASSET = "stage/view/assets/";
+  var COUNT_SOUND = ASSET + "ade40cb278092c829377131e84f0619e.wav";  // UI の「ビープ」（元の Scratch も、風船を数え下げるたびに音程を上げて鳴らす）
+  var COUNT_GAP_MS = 70;          // 数え下げの音を続けて鳴らす最短の間隔（10部門が一度に減っても音が団子にならないよう）
+  // 回答ページ（https://suzuleague-cloud.onrender.com/furikaeri.html）の QR。docs/qr/furikaeri.svg から写した。
+  // URL を変えたら docs/development.md の「QRコード」の手順で作り直し、ここも差し替える
+  var QR_VIEWBOX = "0 0 41 41";
+  var QR_PATH = "M4,4H5V5H4zM5,4H6V5H5zM6,4H7V5H6zM7,4H8V5H7zM8,4H9V5H8zM9,4H10V5H9zM10,4H11V5H10zM13,4H14V5H13zM14,4H15V5H14zM15,4H16V5H15zM16,4H17V5H16zM18,4H19V5H18zM22,4H23V5H22zM25,4H26V5H25zM26,4H27V5H26zM30,4H31V5H30zM31,4H32V5H31zM32,4H33V5H32zM33,4H34V5H33zM34,4H35V5H34zM35,4H36V5H35zM36,4H37V5H36zM4,5H5V6H4zM10,5H11V6H10zM12,5H13V6H12zM13,5H14V6H13zM15,5H16V6H15zM17,5H18V6H17zM18,5H19V6H18zM20,5H21V6H20zM21,5H22V6H21zM26,5H27V6H26zM28,5H29V6H28zM30,5H31V6H30zM36,5H37V6H36zM4,6H5V7H4zM6,6H7V7H6zM7,6H8V7H7zM8,6H9V7H8zM10,6H11V7H10zM12,6H13V7H12zM13,6H14V7H13zM14,6H15V7H14zM17,6H18V7H17zM19,6H20V7H19zM20,6H21V7H20zM21,6H22V7H21zM22,6H23V7H22zM24,6H25V7H24zM25,6H26V7H25zM26,6H27V7H26zM30,6H31V7H30zM32,6H33V7H32zM33,6H34V7H33zM34,6H35V7H34zM36,6H37V7H36zM4,7H5V8H4zM6,7H7V8H6zM7,7H8V8H7zM8,7H9V8H8zM10,7H11V8H10zM12,7H13V8H12zM13,7H14V8H13zM15,7H16V8H15zM23,7H24V8H23zM24,7H25V8H24zM25,7H26V8H25zM27,7H28V8H27zM28,7H29V8H28zM30,7H31V8H30zM32,7H33V8H32zM33,7H34V8H33zM34,7H35V8H34zM36,7H37V8H36zM4,8H5V9H4zM6,8H7V9H6zM7,8H8V9H7zM8,8H9V9H8zM10,8H11V9H10zM14,8H15V9H14zM17,8H18V9H17zM19,8H20V9H19zM21,8H22V9H21zM22,8H23V9H22zM25,8H26V9H25zM26,8H27V9H26zM27,8H28V9H27zM30,8H31V9H30zM32,8H33V9H32zM33,8H34V9H33zM34,8H35V9H34zM36,8H37V9H36zM4,9H5V10H4zM10,9H11V10H10zM15,9H16V10H15zM16,9H17V10H16zM17,9H18V10H17zM18,9H19V10H18zM20,9H21V10H20zM21,9H22V10H21zM26,9H27V10H26zM30,9H31V10H30zM36,9H37V10H36zM4,10H5V11H4zM5,10H6V11H5zM6,10H7V11H6zM7,10H8V11H7zM8,10H9V11H8zM9,10H10V11H9zM10,10H11V11H10zM12,10H13V11H12zM14,10H15V11H14zM16,10H17V11H16zM18,10H19V11H18zM20,10H21V11H20zM22,10H23V11H22zM24,10H25V11H24zM26,10H27V11H26zM28,10H29V11H28zM30,10H31V11H30zM31,10H32V11H31zM32,10H33V11H32zM33,10H34V11H33zM34,10H35V11H34zM35,10H36V11H35zM36,10H37V11H36zM12,11H13V12H12zM13,11H14V12H13zM14,11H15V12H14zM16,11H17V12H16zM24,11H25V12H24zM26,11H27V12H26zM28,11H29V12H28zM4,12H5V13H4zM10,12H11V13H10zM12,12H13V13H12zM13,12H14V13H13zM14,12H15V13H14zM15,12H16V13H15zM17,12H18V13H17zM18,12H19V13H18zM19,12H20V13H19zM21,12H22V13H21zM23,12H24V13H23zM26,12H27V13H26zM28,12H29V13H28zM29,12H30V13H29zM30,12H31V13H30zM33,12H34V13H33zM34,12H35V13H34zM35,12H36V13H35zM6,13H7V14H6zM7,13H8V14H7zM9,13H10V14H9zM14,13H15V14H14zM18,13H19V14H18zM19,13H20V14H19zM23,13H24V14H23zM26,13H27V14H26zM27,13H28V14H27zM32,13H33V14H32zM33,13H34V14H33zM34,13H35V14H34zM4,14H5V15H4zM8,14H9V15H8zM9,14H10V15H9zM10,14H11V15H10zM11,14H12V15H11zM12,14H13V15H12zM13,14H14V15H13zM16,14H17V15H16zM19,14H20V15H19zM22,14H23V15H22zM24,14H25V15H24zM29,14H30V15H29zM32,14H33V15H32zM34,14H35V15H34zM4,15H5V16H4zM8,15H9V16H8zM9,15H10V16H9zM11,15H12V16H11zM12,15H13V16H12zM13,15H14V16H13zM15,15H16V16H15zM16,15H17V16H16zM18,15H19V16H18zM19,15H20V16H19zM23,15H24V16H23zM30,15H31V16H30zM31,15H32V16H31zM32,15H33V16H32zM33,15H34V16H33zM34,15H35V16H34zM36,15H37V16H36zM4,16H5V17H4zM8,16H9V17H8zM10,16H11V17H10zM14,16H15V17H14zM15,16H16V17H15zM17,16H18V17H17zM18,16H19V17H18zM19,16H20V17H19zM20,16H21V17H20zM21,16H22V17H21zM22,16H23V17H22zM23,16H24V17H23zM24,16H25V17H24zM27,16H28V17H27zM28,16H29V17H28zM30,16H31V17H30zM31,16H32V17H31zM35,16H36V17H35zM36,16H37V17H36zM5,17H6V18H5zM7,17H8V18H7zM9,17H10V18H9zM12,17H13V18H12zM13,17H14V18H13zM14,17H15V18H14zM18,17H19V18H18zM20,17H21V18H20zM23,17H24V18H23zM24,17H25V18H24zM27,17H28V18H27zM29,17H30V18H29zM30,17H31V18H30zM31,17H32V18H31zM33,17H34V18H33zM35,17H36V18H35zM36,17H37V18H36zM6,18H7V19H6zM7,18H8V19H7zM8,18H9V19H8zM10,18H11V19H10zM12,18H13V19H12zM13,18H14V19H13zM14,18H15V19H14zM18,18H19V19H18zM24,18H25V19H24zM25,18H26V19H25zM29,18H30V19H29zM30,18H31V19H30zM32,18H33V19H32zM35,18H36V19H35zM5,19H6V20H5zM6,19H7V20H6zM7,19H8V20H7zM12,19H13V20H12zM16,19H17V20H16zM19,19H20V20H19zM27,19H28V20H27zM28,19H29V20H28zM29,19H30V20H29zM31,19H32V20H31zM33,19H34V20H33zM34,19H35V20H34zM36,19H37V20H36zM4,20H5V21H4zM5,20H6V21H5zM6,20H7V21H6zM7,20H8V21H7zM9,20H10V21H9zM10,20H11V21H10zM11,20H12V21H11zM12,20H13V21H12zM13,20H14V21H13zM15,20H16V21H15zM16,20H17V21H16zM17,20H18V21H17zM18,20H19V21H18zM20,20H21V21H20zM21,20H22V21H21zM23,20H24V21H23zM26,20H27V21H26zM27,20H28V21H27zM29,20H30V21H29zM31,20H32V21H31zM32,20H33V21H32zM36,20H37V21H36zM4,21H5V22H4zM8,21H9V22H8zM9,21H10V22H9zM11,21H12V22H11zM13,21H14V22H13zM15,21H16V22H15zM17,21H18V22H17zM18,21H19V22H18zM19,21H20V22H19zM20,21H21V22H20zM21,21H22V22H21zM22,21H23V22H22zM23,21H24V22H23zM24,21H25V22H24zM25,21H26V22H25zM27,21H28V22H27zM29,21H30V22H29zM30,21H31V22H30zM33,21H34V22H33zM34,21H35V22H34zM35,21H36V22H35zM36,21H37V22H36zM6,22H7V23H6zM10,22H11V23H10zM11,22H12V23H11zM13,22H14V23H13zM14,22H15V23H14zM15,22H16V23H15zM16,22H17V23H16zM19,22H20V23H19zM20,22H21V23H20zM23,22H24V23H23zM25,22H26V23H25zM26,22H27V23H26zM27,22H28V23H27zM28,22H29V23H28zM30,22H31V23H30zM31,22H32V23H31zM33,22H34V23H33zM34,22H35V23H34zM36,22H37V23H36zM5,23H6V24H5zM9,23H10V24H9zM11,23H12V24H11zM12,23H13V24H12zM13,23H14V24H13zM15,23H16V24H15zM17,23H18V24H17zM18,23H19V24H18zM19,23H20V24H19zM20,23H21V24H20zM21,23H22V24H21zM22,23H23V24H22zM24,23H25V24H24zM26,23H27V24H26zM27,23H28V24H27zM28,23H29V24H28zM29,23H30V24H29zM32,23H33V24H32zM33,23H34V24H33zM34,23H35V24H34zM35,23H36V24H35zM4,24H5V25H4zM5,24H6V25H5zM6,24H7V25H6zM10,24H11V25H10zM11,24H12V25H11zM13,24H14V25H13zM14,24H15V25H14zM15,24H16V25H15zM18,24H19V25H18zM20,24H21V25H20zM23,24H24V25H23zM27,24H28V25H27zM28,24H29V25H28zM29,24H30V25H29zM31,24H32V25H31zM32,24H33V25H32zM33,24H34V25H33zM35,24H36V25H35zM4,25H5V26H4zM8,25H9V26H8zM9,25H10V26H9zM11,25H12V26H11zM12,25H13V26H12zM20,25H21V26H20zM22,25H23V26H22zM23,25H24V26H23zM26,25H27V26H26zM27,25H28V26H27zM29,25H30V26H29zM32,25H33V26H32zM34,25H35V26H34zM4,26H5V27H4zM6,26H7V27H6zM10,26H11V27H10zM12,26H13V27H12zM17,26H18V27H17zM19,26H20V27H19zM20,26H21V27H20zM26,26H27V27H26zM33,26H34V27H33zM35,26H36V27H35zM4,27H5V28H4zM6,27H7V28H6zM8,27H9V28H8zM12,27H13V28H12zM15,27H16V28H15zM17,27H18V28H17zM22,27H23V28H22zM24,27H25V28H24zM26,27H27V28H26zM28,27H29V28H28zM29,27H30V28H29zM30,27H31V28H30zM31,27H32V28H31zM32,27H33V28H32zM33,27H34V28H33zM34,27H35V28H34zM4,28H5V29H4zM5,28H6V29H5zM6,28H7V29H6zM10,28H11V29H10zM11,28H12V29H11zM13,28H14V29H13zM17,28H18V29H17zM19,28H20V29H19zM20,28H21V29H20zM22,28H23V29H22zM23,28H24V29H23zM24,28H25V29H24zM28,28H29V29H28zM29,28H30V29H29zM30,28H31V29H30zM31,28H32V29H31zM32,28H33V29H32zM33,28H34V29H33zM36,28H37V29H36zM12,29H13V30H12zM13,29H14V30H13zM14,29H15V30H14zM16,29H17V30H16zM17,29H18V30H17zM19,29H20V30H19zM20,29H21V30H20zM22,29H23V30H22zM23,29H24V30H23zM25,29H26V30H25zM26,29H27V30H26zM27,29H28V30H27zM28,29H29V30H28zM32,29H33V30H32zM34,29H35V30H34zM36,29H37V30H36zM4,30H5V31H4zM5,30H6V31H5zM6,30H7V31H6zM7,30H8V31H7zM8,30H9V31H8zM9,30H10V31H9zM10,30H11V31H10zM13,30H14V31H13zM14,30H15V31H14zM17,30H18V31H17zM19,30H20V31H19zM20,30H21V31H20zM22,30H23V31H22zM24,30H25V31H24zM26,30H27V31H26zM27,30H28V31H27zM28,30H29V31H28zM30,30H31V31H30zM32,30H33V31H32zM34,30H35V31H34zM35,30H36V31H35zM4,31H5V32H4zM10,31H11V32H10zM13,31H14V32H13zM14,31H15V32H14zM17,31H18V32H17zM19,31H20V32H19zM26,31H27V32H26zM27,31H28V32H27zM28,31H29V32H28zM32,31H33V32H32zM33,31H34V32H33zM34,31H35V32H34zM36,31H37V32H36zM4,32H5V33H4zM6,32H7V33H6zM7,32H8V33H7zM8,32H9V33H8zM10,32H11V33H10zM14,32H15V33H14zM16,32H17V33H16zM22,32H23V33H22zM24,32H25V33H24zM26,32H27V33H26zM28,32H29V33H28zM29,32H30V33H29zM30,32H31V33H30zM31,32H32V33H31zM32,32H33V33H32zM33,32H34V33H33zM35,32H36V33H35zM4,33H5V34H4zM6,33H7V34H6zM7,33H8V34H7zM8,33H9V34H8zM10,33H11V34H10zM13,33H14V34H13zM17,33H18V34H17zM18,33H19V34H18zM20,33H21V34H20zM21,33H22V34H21zM23,33H24V34H23zM24,33H25V34H24zM27,33H28V34H27zM28,33H29V34H28zM29,33H30V34H29zM31,33H32V34H31zM32,33H33V34H32zM33,33H34V34H33zM35,33H36V34H35zM36,33H37V34H36zM4,34H5V35H4zM6,34H7V35H6zM7,34H8V35H7zM8,34H9V35H8zM10,34H11V35H10zM13,34H14V35H13zM14,34H15V35H14zM16,34H17V35H16zM17,34H18V35H17zM18,34H19V35H18zM20,34H21V35H20zM23,34H24V35H23zM24,34H25V35H24zM25,34H26V35H25zM28,34H29V35H28zM31,34H32V35H31zM32,34H33V35H32zM35,34H36V35H35zM36,34H37V35H36zM4,35H5V36H4zM10,35H11V36H10zM13,35H14V36H13zM14,35H15V36H14zM15,35H16V36H15zM16,35H17V36H16zM19,35H20V36H19zM20,35H21V36H20zM22,35H23V36H22zM26,35H27V36H26zM31,35H32V36H31zM32,35H33V36H32zM33,35H34V36H33zM34,35H35V36H34zM4,36H5V37H4zM5,36H6V37H5zM6,36H7V37H6zM7,36H8V37H7zM8,36H9V37H8zM9,36H10V37H9zM10,36H11V37H10zM12,36H13V37H12zM16,36H17V37H16zM17,36H18V37H17zM18,36H19V37H18zM21,36H22V37H21zM23,36H24V37H23zM26,36H27V37H26zM27,36H28V37H27zM28,36H29V37H28zM30,36H31V37H30zM31,36H32V37H31zM35,36H36V37H35z";
+  var STATE = { IDLE: 0, QUESTION: 2, ANSWERING: 3, REVEAL: 4, ROUND_RESULT: 5, FINISHED: 8, OPEN: 9 };
+
+  var el = function (id) { return document.getElementById(id); };
+  var lastKey = null;      // 状態と問題番号。変わったときだけ組み立て直す
+  var countStart = null;   // 正解発表の数え下げ（後半）を始める時刻（札を貼るまでは null）
+  var chipsShown = false;  // 正解発表の後半で「−12」の札を貼ったか
+  var chipTimer = null;
+  var revealPhase = false; // 正解発表の前半（Scratch の画面を重ねている）
+  var current = null;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function setConn(kind, text) { var c = el("conn"); c.dataset.kind = kind; c.textContent = text; }
+
+  var polling = 0, pollSeq = 0;  // 読み込み中なら始めた時刻／何回目の読み込みか
+  function poll() {
+    // 前の読み込みが終わるまで次を出さない（遅れて届いた古い状態で画面が巻き戻らないように）。
+    // 10秒たてば次を出し、そのあとで届いた古いほうの返事は捨てる
+    if (polling && Date.now() - polling < 10000) return;
+    polling = Date.now();
+    var id = ++pollSeq;
+    fetch("api/player/state", { cache: "no-store" })
+      .then(function (res) { if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
+      .then(function (data) {
+        if (id !== pollSeq) return;
+        if (!data.state) setConn("ng", "進行を管理するPCを待っています");
+        else if (data.age > STALE_SEC) setConn("ng", "進行が止まっています（" + Math.round(data.age) + "秒）");
+        else setConn("ok", "接続中");
+        render(data.state);
+      })
+      .catch(function () { if (id === pollSeq) setConn("ng", "サーバにつながりません"); })
+      .then(function () { if (id === pollSeq) polling = 0; });
+  }
+
+  // 問題文を言葉の切れ目で区切る。助詞・句読点・閉じ括弧で始まる区切りや、開き括弧・数字の直後の区切りは作らない
+  var CAN_SEGMENT = !!(window.Intl && Intl.Segmenter);
+  var AUTO_PHRASE = !!(window.CSS && CSS.supports && CSS.supports("word-break", "auto-phrase"));
+  function phrases(str) {
+    var out = [];
+    Array.from(new Intl.Segmenter("ja", { granularity: "word" }).segment(str)).forEach(function (x) {
+      var w = x.segment, before = out.length ? out[out.length - 1] : "";
+      var joined = /^[ぁ-ん]{1,3}$/.test(w) || /^[、。，．・！？!?」』）)%％ー\s]/.test(w) || /[「『（(0-9０-９何]$/.test(before) ||
+        // Safari は「サブスクリプション」を細かく割る。カタカナの続きと、漢字のあとの1字の漢字（卒業後の「後」など）は離さない
+        (/^[ァ-ヶー]/.test(w) && /[ァ-ヶー]$/.test(before)) || (/^[一-龠]$/.test(w) && w !== "何" && /[一-龠]$/.test(before));
+      if (before && joined) out[out.length - 1] += w;
+      else out.push(w);
+    });
+    return out;
+  }
+
+  // ---- 上部 ------------------------------------------------------------
+
+  function renderTop(s) {
+    el("tag").hidden = !s.rehearsal;
+    var round = el("round");
+    round.hidden = !s.round;
+    round.textContent = "第" + s.round + "問 / " + s.rounds;
+    var q = "", qClass = "question";
+    if (s.question) {
+      var split = !AUTO_PHRASE && CAN_SEGMENT;
+      q = !split ? esc(s.question.text) : phrases(s.question.text).map(function (w) { return "<span>" + esc(w) + "</span>"; }).join("<wbr>");
+      if (split) qClass += " phrased";
+    }
+    var main = "", status = "";
+
+    if (s.state === STATE.IDLE) {
+      main = '<div class="rules">' +
+        "全部門が同じ問題に同時に答えます（全" + s.rounds + "問）<br>" +
+        "外れた差の分だけ <b>バルーンが割れる</b>。持ち点は <b>100</b><br>" +
+        "最後に <b>残りバルーンが一番多い部門</b> が優勝</div>" +
+        '<div class="qr"><span class="code tape"><svg viewBox="' + QR_VIEWBOX + '" aria-label="回答ページのQRコード"><path fill="#000" d="' + QR_PATH + '"/></svg></span>' +
+        "<div><b class=\"tape\">入力係のスマホで読み取る</b><br>回答ページで、自分の部門の<br>ボタンを押してください" +
+        // 参加数は下の欄でなく QR の横に出す（10部門を2段に並べると、下の欄がカードの裏に隠れる）
+        '<span class="teams">参加 <em>' + s.teams.length + "</em> 部門</span></div></div>";
+    } else if (s.state === STATE.QUESTION) {
+      main = '<div class="' + qClass + '">' + q + "</div>";
+      status = "問題をよく聞いてください";
+    } else if (s.state === STATE.ANSWERING) {
+      main = '<div class="' + qClass + '">' + q + "</div>";
+      var done = s.teams.filter(function (t) { return t.answered; }).length;
+      status = "回答受付中　<b>" + done + " / " + s.teams.length + "</b> 部門が回答済み";
+    } else if (s.state === STATE.OPEN || (s.state === STATE.REVEAL && revealPhase)) {
+      // 正解発表の前半（Scratch の画面を重ねているあいだ）は、下の画面に正解をまだ出さない
+      main = '<div class="' + qClass + '">' + q + "</div>";
+      status = "予想オープン";
+    } else if (s.state === STATE.REVEAL) {
+      // 正解は黄色の札にして、問題文の横に残す（「正解」の札は付けない）
+      main = '<div class="' + qClass + ' small">' + q + '</div><div class="correct"><b class="tape">' +
+        s.correct + "<small>%</small></b></div>";
+    } else if (s.state === STATE.ROUND_RESULT) {
+      main = '<div class="headline tape">第' + s.round + "問 終了　途中順位</div>";
+      status = s.round < s.rounds ? "あと " + (s.rounds - s.round) + " 問" : "次は最終結果";
+    } else if (s.state === STATE.FINISHED) {
+      // 優勝した部門の名前を並べるだけにする。名前が長くなっても1行に収める（折り返すと下の文字がカードの裏に隠れる）。
+      // 札に入りきらないほど多いときは、札は「優勝」だけにして、名前は下の行に並べる
+      var names = s.winners.map(function (w) { return w.name; }).join("・");
+      var chars = 3 + names.length;  // 「優勝　」の分を足す（エスケープする前の文字数で数える）
+      var inline = chars <= 20;
+      main = s.winners.length
+        ? '<div class="win-wrap"><span class="star l">★</span><div class="headline tape win" style="font-size:min(calc(8.6 * var(--h)),' +
+          (64 / (inline ? chars : 2)).toFixed(2) + 'vw)">優勝' + (inline ? "　" + esc(names) : "") + '</div><span class="star r">★</span></div>'
+        : '<div class="headline tape">最終結果</div>';
+      if (s.winners.length && !inline) {
+        status = '<span style="font-size:min(calc(3.2 * var(--h)),' + (90 / names.length).toFixed(2) + 'vw)">' + esc(names) + "</span>";
+      }
+    }
+    el("main").innerHTML = main;
+    el("status").innerHTML = status;
+  }
+
+  // ---- 部門のカード ----------------------------------------------------
+
+  // 途中順位と最終結果は順位で並べ、順位を出す
+  function isRanked(s) { return s.state === STATE.ROUND_RESULT || s.state === STATE.FINISHED; }
+
+  function ordered(s) {
+    var teams = s.teams.slice();
+    if (isRanked(s)) {
+      teams.sort(function (a, b) { return (a.rank - b.rank) || (a.number - b.number); });
+    }
+    return teams;
+  }
+
+  function slot(s, t) {
+    if (s.state === STATE.ANSWERING) {
+      if (t.answered) return '<div class="slot done">✓ 回答済み</div>';
+      return '<div class="slot">' + (t.eliminated ? "（脱落）" : "考え中…") + "</div>";
+    }
+    var opened = s.state === STATE.OPEN || s.state === STATE.REVEAL;
+    if (isRanked(s) && t.damage != null) {
+      return '<div class="slot"><span class="note">第' + s.round + "問 " +
+        (t.damage > 0 ? "<b>−" + t.damage + "</b>" : (t.error === 0 ? "ぴったり" : "脱落済み")) + "</span></div>";
+    }
+    if (!opened) return '<div class="slot"></div>';
+    var guess = t.answer == null
+      ? '<span class="guess">50<small>%</small></span><span class="note">未回答</span>'
+      : '<span class="guess">' + t.answer + "<small>%</small></span>";
+    // 予想は予想オープンでめくる。正解発表のあいだは描き直してもめくり直さない
+    return '<div class="slot' + (s.state === STATE.OPEN ? " flip" : "") + '">' + guess + "</div>";
+  }
+
+  // 正解発表の後半に、数字の右に貼る減る数の札（前半のあいだは出さない）
+  function chip(s, t) {
+    if (s.state !== STATE.REVEAL || !chipsShown || t.damage == null) return "";
+    if (t.damage > 0) return '<div class="dmg tape">−' + t.damage + "</div>";
+    // 脱落済みの部門は外しても減らないので、「ぴったり」のときだけ札を貼る
+    return t.error === 0 ? '<div class="dmg tape zero">ぴったり</div>' : "";
+  }
+
+  function card(s, t) {
+    var cls = ["card"];
+    if (s.state === STATE.ANSWERING && t.answered) cls.push("answered");
+    // この問題で脱落する部門は、正解発表の数え下げが0に届いたときに灰色にする（tick）。前の問題までに脱落した部門は最初から灰色
+    var outNow = t.eliminated && (s.state !== STATE.REVEAL || !(t.damage > 0) || (countStart !== null && countProgress() >= 1));
+    if (outNow) cls.push("out");
+    var ranked = isRanked(s);
+    if (ranked && t.rank === 1) cls.push("top1");
+    var start = displayedBalloons(s, t);
+    // 9文字以上の部門名（委員長＆執行部＆協賛）は、8文字のときの幅（14vw）に収まるまで縮める
+    var nameSize = t.name.length > 8 ? ' style="font-size:min(calc(2.8 * var(--h)),' + (14 / t.name.length).toFixed(2) + 'vw)"' : "";
+    return '<div class="' + cls.join(" ") + '" data-team="' + t.number + '">' +
+      '<div class="head"><div class="name"' + nameSize + ">" + esc(t.name) + "</div></div>" +
+      // 脱落の札と順位は数字の右に出す（部門名の横に置くと「ステージイベント」が切れる。
+      // 下の欄に重ねると文字が隠れる。正解発表では数え下げが0に届いてから灰色にする）
+      '<div class="count-row"><div class="count"><span class="n">' + start + "</span><small>個</small></div>" +
+      '<div class="side">' + chip(s, t) + (outNow ? '<div class="badge tape">脱落</div>' : "") +
+      (ranked ? '<div class="rank">' + t.rank + "位</div>" : "") + "</div></div>" +
+      '<div class="meter">' + meter(s, t, start) + "</div>" +
+      slot(s, t) +
+      "</div>";
+  }
+
+  // 横棒。札を貼ったあとは、残る分を赤、減る分を黄色の斜線にして、斜線を数え下げに合わせて縮める
+  function meter(s, t, shown) {
+    if (s.state !== STATE.REVEAL || !chipsShown || !(t.damage > 0)) return '<i style="width:' + shown + '%"></i>';
+    return '<i style="width:' + t.balloons + '%"></i><b style="left:' + t.balloons + "%;width:" + (shown - t.balloons) + '%"></b>';
+  }
+
+  function countProgress() {
+    var p = Math.min(1, Math.max(0, (performance.now() - countStart) / REVEAL_COUNT_MS));
+    return 1 - Math.pow(1 - p, 3);
+  }
+
+  // 正解発表のあいだは、発表前の数から今の数へ数え下げる（数え下げを始めるまでは発表前の数のまま）
+  function displayedBalloons(s, t) {
+    if (s.state !== STATE.REVEAL || !t.damage) return t.balloons;
+    if (countStart === null) return t.balloons + t.damage;
+    return Math.round(t.balloons + t.damage * (1 - countProgress()));
+  }
+
+  function renderGrid(s) {
+    var teams = ordered(s);
+    if (!teams.length) { el("grid").innerHTML = '<div class="empty">参加する部門がありません</div>'; return; }
+    // 2段に分ける（10なら5と5、9なら5と4、7なら4と3）。1段に5枚まで
+    var rows = teams.length <= 5 ? [teams] : [teams.slice(0, Math.ceil(teams.length / 2)), teams.slice(Math.ceil(teams.length / 2))];
+    el("grid").innerHTML = rows.map(function (row) {
+      return '<div class="row">' + row.map(function (t) { return card(s, t); }).join("") + "</div>";
+    }).join("");
+  }
+
+  // 数字と横棒だけを書き換える（カードを作り直すと札の動きがやり直しになる）
+  function tick() {
+    var s = current;
+    if (s && s.state === STATE.REVEAL && countStart !== null) {
+      var changed = false;
+      s.teams.forEach(function (t) {
+        var node = document.querySelector('.card[data-team="' + t.number + '"]');
+        if (!node || !(t.damage > 0)) return;
+        var n = displayedBalloons(s, t), num = node.querySelector(".n");
+        if (num.textContent === String(n)) return;
+        num.textContent = n;
+        num.classList.remove("bump");
+        void num.offsetWidth;  // 弾む動きを始めからやり直す
+        num.classList.add("bump");
+        var lost = node.querySelector(".meter b");
+        if (lost) lost.style.width = (n - t.balloons) + "%";
+        changed = true;
+        // この問題で脱落する部門は、0 に届いたところで灰色にして「脱落」の札を貼る
+        if (t.eliminated && n === 0 && !node.classList.contains("out")) {
+          node.classList.add("out");
+          node.querySelector(".side").insertAdjacentHTML("beforeend", '<div class="badge tape new">脱落</div>');
+        }
+      });
+      if (changed) sound.count(countProgress());
+    }
+    stage.watch();
+    requestAnimationFrame(tick);
+  }
+
+  // ---- 音（Scratch の効果音。ブラウザの決まりで、画面を1回クリックするまで鳴らせない） ------------
+
+  // 止まっている音を動かす。Safari は suspended のほかに interrupted（中断）でも止まる（12/1 の試験で、クリックしても戻らなかった）
+  function wake(audio) {
+    if (!audio || audio.state === "running" || audio.state === "closed") return;
+    var p = audio.resume();
+    if (p && p.catch) p.catch(function () { /* 次にクリックしたときにまた試す */ });
+  }
+
+  var sound = (function () {
+    var ctx = null, buffers = {}, lastCount = 0;
+    function load(url) {
+      fetch(url).then(function (r) { if (!r.ok) throw new Error(); return r.arrayBuffer(); })
+        .then(function (data) { return ctx.decodeAudioData(data); })
+        .then(function (buf) { buffers[url] = buf; })
+        .catch(function () { /* 素材がなければ鳴らさない */ });
+    }
+    function play(url, rate) {
+      if (!ctx || !buffers[url]) return;
+      var src = ctx.createBufferSource();
+      src.buffer = buffers[url];
+      src.playbackRate.value = rate || 1;
+      src.connect(ctx.destination);
+      src.start();
+    }
+    function unlock() {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!ctx && Ctx) { ctx = new Ctx(); load(COUNT_SOUND); }
+      wake(ctx);
+      stage.unlock();
+      el("sound").hidden = true;
+      setTimeout(hint, 1500);
+    }
+    // クリックしても音が動いていなければ、案内を出し直す（Safari は読み込み中のクリックでは動かないことがある）
+    function hint() { if (stage.silent()) el("sound").hidden = false; }
+    el("sound").addEventListener("click", unlock);
+    document.addEventListener("pointerdown", unlock);
+    return {
+      hint: hint,
+      // 進み具合（0〜1）に合わせて音程を上げる（元の Scratch と同じ鳴らし方）
+      count: function (progress) {
+        var now = performance.now();
+        if (now - lastCount < COUNT_GAP_MS) return;
+        lastCount = now;
+        play(COUNT_SOUND, 1 + progress * 1.2);
+      },
+    };
+  })();
+
+  // ---- 正解発表の前半：Scratch のステージ画面 -------------------------------
+  // 書き出した /stage/view/ を iframe で開き、同じオリジンなので中の Scratch（vm）の変数を直接書いて動かす。
+  // クラウド変数のつながりは切る（部門対抗では裏方PCが値を送らないので、サーバに残った値で動かないように）。
+  // Scratch は1チーム分の画面なので、STAGE_TEAM の部門をチーム1として動かす。演出には手を入れず、
+  // 札・問題文・問題番号の絵だけを振り返り会のものに描き替える（skin）。
+  // 回答受付のあいだに「回答受付」の場面を組み立てておき、正解発表で値を書くと元の演出が始まる。
+
+  var stage = (function () {
+    var frame = el("stage-frame"), wrap = el("stage-wrap");
+    var vm = null, seq = 0, prepared = null, playing = null, unlocked = false, muteTimer = null;
+    var FONT = '"Hiragino Sans", "Yu Gothic", Meiryo, "Noto Sans JP", sans-serif';
+    var ROUND_COLORS = ["#ff0099", "#00b3ff", "#33ff00", "#ff0000", "#ffe600"];  // 元の問題番号の札と同じ
+
+    function find(target, name) {
+      var vs = target.variables;
+      for (var id in vs) if (vs[id].name === name) return vs[id];
+      return null;
+    }
+    function get(name) { var v = find(vm.runtime.getTargetForStage(), name); return v ? String(v.value) : null; }
+    // 「通信」スプライトだけの変数（最後に処理した状態）
+    function seen(name) {
+      var t = vm.runtime.getSpriteTargetByName("通信"), v = t && find(t, name);
+      return v ? String(v.value) : null;
+    }
+    function set(values) {
+      // サーバに残っていた値（つなぐ前に届いたもの）と同じ番号にならないよう、今の値より先へ進める
+      seq = Math.max(seq, Number(get("☁ P2S_SEQ")) || 0) + 1;
+      values["☁ P2S_SEQ"] = seq;  // 最後に書く（Scratch は SEQ の変化を見て、ほかの値を読む）
+      Object.keys(values).forEach(function (name) {
+        var v = find(vm.runtime.getTargetForStage(), name);
+        if (v) v.value = String(values[name]);
+      });
+    }
+    function volume(on) {
+      var engine = vm && vm.runtime.audioEngine;
+      if (engine && engine.inputNode) engine.inputNode.gain.value = on ? 1 : 0;
+    }
+    function resume() {
+      var engine = vm && vm.runtime.audioEngine;
+      if (unlocked && engine) wake(engine.audioContext);
+    }
+    function attach() {
+      var win = frame.contentWindow, doc = frame.contentDocument;
+      var launch = doc && doc.getElementById("launch");
+      // 読み込みが終わると、Packager は「クリックで開始」の画面を出す
+      if (!win || !win.vm || !launch || launch.hidden) return false;
+      vm = win.vm;
+      var style = doc.createElement("style");
+      style.textContent = ".standalone-fullscreen-button, #launch { display: none !important; }";
+      doc.head.appendChild(style);
+      var vs = vm.runtime.getTargetForStage().variables;
+      for (var id in vs) if (vs[id].name.indexOf("☁ ") === 0) vs[id].isCloud = false;
+      volume(false);
+      launch.click();  // 緑の旗
+      resume();
+      if (unlocked) setTimeout(sound.hint, 1500);
+      return true;
+    }
+
+    // ---- 絵の描き替え（どれも元の絵と同じ寸法・位置に置く）
+    function skin(sprite, costume, svg, cx, cy) {
+      var t = vm.runtime.getSpriteTargetByName(sprite);
+      var c = t && t.getCostumes().filter(function (x) { return x.name === costume; })[0];
+      if (c) vm.runtime.renderer.updateSVGSkin(c.skinId, svg, [cx, cy]);
+    }
+    function svgOf(w, h, body) {
+      return '<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + " " + h + '">' +
+        '<rect width="' + w + '" height="' + h + '" fill="#000" fill-opacity="0"/>' + body + "</svg>";
+    }
+    function text(x, y, size, attrs, str) {
+      return '<text x="' + x + '" y="' + y + '" text-anchor="middle" font-size="' + size + '" font-weight="700" font-family="' + esc(FONT) + '" ' + attrs + ">" + esc(str) + "</text>";
+    }
+    function outlined(x, y, size, w, fill, str) {
+      return text(x, y, size, 'fill="#000" stroke="#000" stroke-width="' + w + '" stroke-linejoin="round"', str) + text(x, y, size, 'fill="' + fill + '"', str);
+    }
+    // 問題文を2行に分ける。単語の切れ目のうち、助詞や句読点が行の頭に来ないもので、真ん中に近いところ
+    function lines(str) {
+      if (str.length <= 18) return [str];
+      var words = CAN_SEGMENT ? phrases(str) : str.split("");
+      var pos = 0, best = null;
+      words.forEach(function (w) {
+        if (pos && !/^[ぁ-ん]{1,3}$/.test(w) && !/^[、。」』）？ー]/.test(w)) {
+          var far = Math.abs(pos - str.length / 2) - (/[、をがはとに]/.test(str[pos - 1]) ? 3 : 0);
+          if (!best || far < best.far) best = { at: pos, far: far };
+        }
+        pos += w.length;
+      });
+      return best ? [str.slice(0, best.at), str.slice(best.at)] : [str];
+    }
+    function paint(s, team, round) {
+      // 幅は176まで（これより広いと、右の「エキシビションモード」に重なる）
+      var width = Math.min(176, Math.max(120, team.name.length * 18 + 24));
+      skin("UI", "チーム1", svgOf(width, 42,
+        '<rect x="1.75" y="4.8" width="' + (width - 3.5) + '" height="35.37" fill="#ff7fcc" fill-opacity="0.75" stroke="#000" stroke-opacity="0.2" stroke-width="3.5"/>' +
+        text(width / 2, 29, Math.min(18, (width - 16) / team.name.length), 'fill="#000"', team.name)), width / 2, 184.8);
+      var ls = lines(s.question.text), longest = Math.max.apply(null, ls.map(function (l) { return l.length; }));
+      var size = Math.min(22, 385 / longest), lh = size * 1.2, h = lh * ls.length + 8;
+      skin("問題", "1-" + round, svgOf(410, h, ls.map(function (l, i) {
+        return outlined(205, 4 + lh * i + lh * 0.5 + size * 0.36, size, 4, "#fff", l);
+      }).join("")), 205, h / 2);
+      // 問題番号。元は5問ぶんの札なので、同じ幅に全部の問題数を並べる（答えた問題まで色が付く）
+      var step = Math.min(25, 124 / s.rounds), side = step - 2.8, body = "", grads = "";
+      for (var i = 1; i <= s.rounds; i++) {
+        var x = 1 + step * (i - 1), color = i <= s.round ? ROUND_COLORS[(i - 1) % ROUND_COLORS.length] : "#7d7d7d";
+        grads += '<linearGradient id="g' + i + '" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="' + color + '"/><stop offset="1" stop-color="#fff"/></linearGradient>';
+        body += '<rect x="' + x + '" y="3.5" width="' + side + '" height="22.2" fill="url(#g' + i + ')" stroke="#444" stroke-width="2"/>' +
+          outlined(x + side / 2, 21, Math.min(19, step * 0.82), 2.5, "#ffe600", String(i));
+      }
+      skin("問題数", String(round), svgOf(125, 28.1, "<defs>" + grads + "</defs>" + body), 62.08, 15.94);
+    }
+
+    function teamOf(s) {
+      return s.teams.filter(function (t) { return t.number === STAGE_TEAM; })[0] || s.teams[0];
+    }
+    // 回答受付の組み立てを Scratch が終えたか（終える前に正解発表を書くと、演出を飛ばして作り直してしまう）
+    function built() {
+      // 回答中 は作り直しの終わり近くで 1 になる（前の問題の正解発表のあとは 3 か 4）。
+      // 作り直しの始めの「待つ」のあいだは 見た〜 だけが新しいので、頼んでから少したつまでは見ない
+      return performance.now() - prepared.at >= 300 && get("回答中") === "1" && seen("見たSTATE") === prepared.state &&
+        seen("見たQID") === prepared.qid && get("復帰描画中") === "0" && get("途中復帰") === "0" && get("☁ P2S_SEQ") === seen("見たSEQ");
+    }
+    function begin(s) {
+      var t = teamOf(s), guess = t.answer == null ? 50 : t.answer;  // 未回答は予想50として数える（battle.UNANSWERED_GUESS）
+      playing.perfect = guess === s.correct;
+      playing.balloons = t.balloons;
+      playing.gameover = prepared.balloons > 0 && t.balloons === 0;
+      set({
+        "☁ P2S_ANSWER": guess, "☁ P2S_CORRECT": s.correct, "☁ P2S_BALLOONS": t.balloons,
+        "☁ P2S_FAILED_ROUND": playing.gameover ? prepared.round : 0, "☁ P2S_STATE": 4,
+      });
+      prepared = null;  // 1回流したら使い切り（同じ問題の正解発表に入り直しても、Scratch を待ち直さない）
+      clearTimeout(muteTimer);
+      resume();  // 画面を開いたあとで音が中断されていても、ここでもう一度動かす
+      volume(true);
+      wrap.classList.add("on");
+      playing.start = performance.now();
+    }
+    // 元の演出が最後まで流れたか
+    function over(now) {
+      var p = playing;
+      if (p.shown === null && Number(get("回答中")) >= 3) p.shown = now;
+      if (p.shown === null || now - p.shown < (p.perfect ? STAGE_PERFECT_MS : STAGE_POP_LEAD_MS)) return false;
+      if (p.gameover) {
+        if (get("回答中") !== "4") return false;  // 結果_ゲームオーバー で 4 になる
+        if (p.ended === null) p.ended = now;
+        return now - p.ended >= STAGE_GAMEOVER_MS;
+      }
+      if (Number(get("風船の数")) > p.balloons) return false;
+      if (p.ended === null) p.ended = now;
+      return now - p.ended >= STAGE_AFTER_MS;
+    }
+
+    var tries = 0, poller = setInterval(function () {
+      tries += 1;
+      try { if (attach()) clearInterval(poller); } catch (e) { /* まだ読み込み中 */ }
+      if (tries > 120) clearInterval(poller);  // 1分たっても読めなければあきらめる（後半だけで進む）
+    }, 500);
+    frame.src = "stage/view/";
+
+    return {
+      unlock: function () { unlocked = true; resume(); },
+      // 読み込みは済んだのに、音が動いていないか
+      silent: function () {
+        var engine = vm && vm.runtime.audioEngine;
+        return !!(engine && engine.audioContext && engine.audioContext.state !== "running");
+      },
+      // 回答受付・予想オープンのあいだに、その問題の「回答受付」を組み立てておく（2〜3秒かかる）
+      prepare: function (s) {
+        var t = teamOf(s);
+        if (!vm || !s.question || !t) return;
+        var qid = String(s.question.id);
+        if (prepared && prepared.qid === qid && prepared.team === t.number && prepared.balloons === t.balloons) return;
+        var round = ((s.round - 1) % 4) + 1;  // 5問目はクリアの演出が混ざるので使わない
+        // 脱落したあとは、高専祭のエキシビションの回答受付（風船0・鳩なし）にする
+        prepared = { qid: qid, team: t.number, at: performance.now(), round: round, balloons: t.balloons, state: t.balloons > 0 ? "3" : "7" };
+        paint(s, t, round);
+        set({
+          "☁ P2S_STATE": prepared.state, "☁ P2S_TEAM": 1, "☁ P2S_ROUND": round, "☁ P2S_QID": qid,
+          "☁ P2S_BALLOONS": t.balloons, "☁ P2S_ANSWER": -1, "☁ P2S_CORRECT": -1, "☁ P2S_FAILED_ROUND": 0,
+        });
+      },
+      // 正解発表を流せるか（組み立てを頼まずに正解発表を開いたときは流さない）
+      ready: function (s) { return !!vm && !!s.question && !!prepared && prepared.qid === String(s.question.id); },
+      // 組み立てが終わっていなければ少し待ってから始める（PREPARE_WAIT_MS で間に合わなければ後半へ）
+      play: function (s, done) {
+        playing = { s: s, asked: performance.now(), start: null, shown: null, ended: null, done: done };
+        if (built()) begin(s);
+      },
+      // tick から毎コマ呼ぶ。演出が終わったら、ゆっくり薄くして大画面に戻る
+      watch: function () {
+        if (!playing) return;
+        var now = performance.now(), finish = false;
+        if (playing.start === null) {
+          if (built()) begin(playing.s);
+          else finish = now - playing.asked >= PREPARE_WAIT_MS;
+        } else {
+          finish = over(now) || now - playing.start >= STAGE_TIMEOUT_MS;
+        }
+        if (finish) {
+          // 下の大画面を先に「正解 ◯◯%」の画面にしてから薄くする（薄くなるにつれて、正解の札が残って見える）
+          var done = playing.done, shownStage = playing.start !== null;
+          prepared = null;  // 間に合わなかったときも使い切る（やり直したときに組み立て直せるように）
+          this.stop();
+          done(shownStage ? STAGE_FADE_MS : 0);
+        }
+      },
+      // ゲームのやり直しに備えて、組み立てておいた問題を忘れる
+      reset: function () { prepared = null; this.stop(); },
+      stop: function () {
+        if (!playing) return;
+        playing = null;
+        wrap.classList.remove("on");
+        clearTimeout(muteTimer);
+        muteTimer = setTimeout(function () { volume(false); }, STAGE_FADE_MS);
+      },
+    };
+  })();
+
+  // 正解発表の後半：上に正解を出し、重ねた画面が消えるのを待って（wait ミリ秒）札を貼り、数え下げを始める
+  function startCount(wait) {
+    var s = current;
+    revealPhase = false;
+    if (!s || s.state !== STATE.REVEAL) return;
+    renderTop(s);
+    renderGrid(s);
+    clearTimeout(chipTimer);
+    chipTimer = setTimeout(function () {
+      if (!current || current.state !== STATE.REVEAL || current.round !== s.round) return;
+      chipsShown = true;
+      countStart = performance.now() + CHIP_LEAD_MS;
+      renderGrid(current);
+    }, wait || 0);
+  }
+
+  function render(s) {
+    if (!s || s.mode !== "battle") {
+      revealPhase = false; stage.reset();
+      current = null; lastKey = null; render.sig = null;
+    }
+    if (!s) { el("grid").innerHTML = ""; el("main").innerHTML = '<div class="question small">まもなく始まります</div>'; return; }
+    if (s.mode !== "battle") {
+      el("grid").innerHTML = '<div class="empty">いまは部門対抗モードではありません</div>';
+      el("main").innerHTML = ""; el("status").textContent = ""; return;
+    }
+    var key = s.state + ":" + s.round + ":" + (s.question ? s.question.id : "");
+    var answered = s.teams.map(function (t) { return t.answered ? 1 : 0; }).join("");
+    // 回答受付中は回答済みの印だけが変わるので、変わったときに描き直す
+    var sig = key + "|" + answered + "|" + s.teams.length + "|" + s.teams.map(function (t) { return t.number; }).join(",");
+    var fresh = key !== lastKey;
+    current = s;
+    lastKey = key;
+    if (s.state === STATE.IDLE || s.state === STATE.QUESTION || s.state === STATE.FINISHED) stage.reset();
+    if (s.state === STATE.ANSWERING || s.state === STATE.OPEN) stage.prepare(s);
+    if (fresh) {
+      countStart = null; chipsShown = false; clearTimeout(chipTimer);
+      revealPhase = false; stage.stop();  // 前半の途中で進んだ（送り直し）。重ねた画面を片付ける
+      if (s.state === STATE.REVEAL) {
+        if (stage.ready(s) && s.correct != null) {
+          revealPhase = true;  // 大画面は発表前の数のまま、上に Scratch の画面を重ねる。終わったら startCount
+          stage.play(s, startCount);
+        } else {
+          startCount(0);  // 正解発表の途中で開いた・Scratch の画面がないときは、すぐ後半へ
+          render.sig = sig;
+          return;
+        }
+      }
+    }
+    if (fresh || sig !== render.sig) {
+      renderTop(s);
+      renderGrid(s);
+      render.sig = sig;
+    }
+  }
+
+  poll();
+  setInterval(poll, POLL_MS);
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

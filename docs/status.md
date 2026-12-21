@@ -1,4 +1,4 @@
-# 進捗状況（2026-12-01 時点）
+# 進捗状況（2026-12-01 時点。12/21 に cloud-server の統合だけ追記）
 
 このドキュメントは**今どこまで進んでいて、次に何をすべきか**を1枚で把握するためのもの。
 設計の説明は [architecture.md](./architecture.md)、開発手順は [development.md](./development.md)、
@@ -42,7 +42,7 @@
 | 12/2 まで | [#67](https://github.com/suzuka-kosen-festa/2026-suzuleague/issues/67) | 当日の準備。会場の機材で大画面・QR・音を確かめ、司会を決め、コードを凍結して照合する |
 | 12/18 まで | [#68](https://github.com/suzuka-kosen-festa/2026-suzuleague/issues/68) | 画面を自動で反映するトークンの期限。作り直すか、止めるかを決める |
 
-[#45](https://github.com/suzuka-kosen-festa/2026-suzuleague/issues/45)（cloud-server をこのリポジトリにまとめる）は、振り返り会には要らないので優先度を下げて残してある。
+[#45](https://github.com/suzuka-kosen-festa/2026-suzuleague/issues/45)（cloud-server をこのリポジトリにまとめる）は、振り返り会のあと 12/21 に行った（[記録](#1221cloud-server-をこのリポジトリにまとめた)）。
 
 ---
 
@@ -116,7 +116,7 @@
 
 - 裏方PCは Render を郵便受けにして、司会の操作・出演者の回答を取り出す（スマホから裏方PCへは直接つながない）
 - 司会者画面は合言葉（`HOST_TOKEN`）、出演者の回答はチームごとの4桁の合言葉で守る
-- 画面の書き出しと本番との照合は `uv run python -m suzuleague.publish`（[手順](./development.md#観客用ページを更新する)）。2026-11-15 からは、cloud-server の GitHub Actions が書き出し・push・照合まで行う。2026-11-18 からは main への push のたびに、このリポジトリの Actions がそれを起動する（反映まで3〜4分。起動用のトークンは 12/18 に期限切れ）
+- 画面の書き出しと本番との照合は `uv run python -m suzuleague.publish`（[手順](./development.md#観客用ページを更新する)）。2026-12-21 からは、このリポジトリの Actions だけで反映まで行う。それまでの仕組みは次のとおり。2026-11-15 からは、cloud-server の GitHub Actions が書き出し・push・照合まで行う。2026-11-18 からは main への push のたびに、このリポジトリの Actions がそれを起動する（反映まで3〜4分。起動用のトークンは 12/18 に期限切れ）
 
 ## 高専祭本番前に残っていたこと（10/29 時点の記録）
 
@@ -257,12 +257,17 @@ Issue は6件（2026-10-24 時点）。10/24 に、Jetson で動かす形の残�
   **Scratch担当に必ず連絡**する（[手順](./development.md#通信仕様を変更するとき)）
 - 問題を差し替えたら、`questions.py`・Scratchの問題の画像（スプライト「問題」）・観客ページ（`publish` で書き出してデプロイ）の**3か所を同時に更新**する
 - **Scratch担当がプロジェクトを直したら、ステージ画面を作り直す**（`uv run python -m suzuleague.stage`）。作り直すまで本番の画面には出ない。`--check` で本番が最新かどうかを確かめられる
-- **main（cloud-server は master）に直接コミットして push する**（2026-10-04〜）。cloud-server の push はそのまま本番デプロイなので、push 後は `publish --check` で照合する。10/21 には自動デプロイが走らなかったので、照合が合わなければ Render の管理画面から手動でデプロイする
-- 画面（board.html など）は、main に push すれば cloud-server へ自動で反映される（2026-11-15〜。11/18 からは push のたびに起動し、3〜4分で反映される。起動用のトークンは 2026-12-18 に期限が切れる）。ただしサーバ側の変更が要る画面は、先に cloud-server のサーバの変更をデプロイしてから suzuleague に push する
+- **main に直接コミットして push する**（2026-10-04〜）。`src/suzuleague/` か `server/` が変わる push は、そのまま本番にデプロイされる。照合まで Actions が行うので、失敗の通知が来たら Render の管理画面から手動でデプロイする（[手順](./development.md#観客用ページを更新する)）
 - 本番投入前の確認事項は
   [リリースチェックリスト](./development.md#リリース本番投入チェックリスト) を参照
 
 ## これまでの記録（新しい順）
+
+### 12/21：cloud-server をこのリポジトリにまとめた
+
+中継サーバと画面の配信のコードを、個人アカウントの [inouekoshi/cloud-server](https://github.com/inouekoshi/cloud-server) から [`server/`](../server/README.md) に移した（[#45](https://github.com/suzuka-kosen-festa/2026-suzuleague/issues/45)）。履歴は持ってきていない。それより前のコミット（この文書の「cloud-server 7718dfe」など）は元のリポジトリで見る。
+
+画面を直すたびに2つのリポジトリにまたがっていた作業は、このリポジトリへの push だけで済む。Render は公開リポジトリのURLでつなぎ、Actions からデプロイフックを呼んでデプロイする。12/18 に期限が切れたトークン（[#68](https://github.com/suzuka-kosen-festa/2026-suzuleague/issues/68)）は要らなくなった。
 
 ### 12/1：脱落した部門どうしの順位を変えた
 

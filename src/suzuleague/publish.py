@@ -1,17 +1,17 @@
-"""スマホ向けの画面を cloud-server に書き出す・本番と照合する。
+"""スマホ向けの画面を server/public/ に書き出す・本番と照合する。
 
-画面は Render 上の cloud-server が `public/` から配信している。元ファイルは
-このリポジトリにあるので、手でコピーすると忘れたときに食い違う
+画面は Render 上の cloud-server（`server/`）が `public/` から配信している。元ファイルは
+`src/suzuleague/` にあるので、手でコピーすると忘れたときに食い違う
 （とくに観客ページは問題文を埋め込んでいるので、問題を差し替えたら作り直しが要る）。
 そこで書き出しと照合をこのコマンドにまとめる。
 
-    # 書き出し（隣に cloud-server がある前提）。差分を確認して cloud-server でコミットする
+    # 書き出し。main に push すれば GitHub Actions が同じことをするので、ふだんは要らない
     uv run python -m suzuleague.publish
 
     # 本番で配信中の画面が、手元から作ったものと一致するか確かめる
     uv run python -m suzuleague.publish --check
 
-cloud-server は master に入ると Render が自動でデプロイする（約90秒）。
+main に push すると、`.github/workflows/publish-pages.yml` が書き出し・デプロイ・照合まで行う。
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from .host import (
     PLAYER_PAGE_PATH,
 )
 
-DEFAULT_SERVER_DIR = Path(__file__).resolve().parents[2].parent / "cloud-server"
+DEFAULT_SERVER_DIR = Path(__file__).resolve().parents[2] / "server"
 PRODUCTION_URL = "https://suzuleague-cloud.onrender.com"
 
 
@@ -53,7 +53,7 @@ def build_pages(room_id: str) -> dict[str, str]:
 def write_pages(pages: dict[str, str], public_dir: Path) -> list[str]:
     """public/ に書き出し、中身が変わったファイル名を返す。"""
     if not public_dir.is_dir():
-        raise FileNotFoundError(f"{public_dir} がありません（cloud-server の場所を --server-dir で指定）")
+        raise FileNotFoundError(f"{public_dir} がありません（サーバの場所を --server-dir で指定）")
     changed = []
     for name, content in pages.items():
         path = public_dir / name
@@ -88,7 +88,7 @@ def check_pages(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="スマホ向けの画面を cloud-server に書き出す")
+    parser = argparse.ArgumentParser(description="スマホ向けの画面を server/public/ に書き出す")
     parser.add_argument(
         "--room-id",
         default=None,
@@ -98,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
         "--server-dir",
         type=Path,
         default=DEFAULT_SERVER_DIR,
-        help=f"cloud-server のクローン先（既定: {DEFAULT_SERVER_DIR}）",
+        help=f"サーバのフォルダ（既定: {DEFAULT_SERVER_DIR}）",
     )
     parser.add_argument(
         "--check",
@@ -128,18 +128,18 @@ def main(argv: list[str] | None = None) -> int:
         for p in problems:
             print(f"✗ {p}")
         if problems:
-            print("→ 書き出して cloud-server にコミットし、デプロイし直してください")
+            print("→ main に push するか、Actions の「本番の画面を更新する」を実行してください")
             return 1
         print(f"✓ {args.url} の画面 {len(pages)} 件は、すべて手元から作ったものと一致しています")
         return 0
 
     changed = write_pages(pages, args.server_dir / "public")
     if not changed:
-        print("変更なし（cloud-server の public/ はすでに最新です）")
+        print("変更なし（server/public/ はすでに最新です）")
         return 0
     for name in changed:
         print(f"更新: public/{name}")
-    print(f"→ {args.server_dir} で差分を確認してコミットし、master に入れると Render がデプロイします")
+    print(f"→ {args.server_dir} で差分を確認してコミットし、main に push すると本番にデプロイされます")
     return 0
 
 
